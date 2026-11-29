@@ -91,7 +91,7 @@ async function renderReturns(){
       <div class="row-item">
         <div class="rmain">
           <div class="rname">${escapeHtml(h.name)}</div>
-          <div class="rmeta">${escapeHtml(h.sku)} · ${h.date} ${h.time} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
+          <div class="rmeta">${escapeHtml(h.sku)} · ${escapeHtml(h.date)} ${escapeHtml(h.time)} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
         </div>
         <div class="rside">
           <span class="rval pos">+${Math.abs(h.delta)} шт</span>
@@ -102,7 +102,7 @@ async function renderReturns(){
         <input type="checkbox" class="inv-chk" aria-label="Отправлено покупателю снова" onchange="resolveReturn(${h.id}, this.checked, this)">
         <div class="rmain">
           <div class="rname">${escapeHtml(h.name)}</div>
-          <div class="rmeta">${escapeHtml(h.sku)} · ${h.date} ${h.time} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
+          <div class="rmeta">${escapeHtml(h.sku)} · ${escapeHtml(h.date)} ${escapeHtml(h.time)} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
         </div>
         <div class="rside">
           <span class="rval pos">+${Math.abs(h.delta)} шт</span>
@@ -121,7 +121,7 @@ async function renderReturns(){
           <input type="checkbox" class="inv-chk" aria-label="Заменили — вернуть в возвраты" onchange="restoreFromDamaged(${h.id}, this.checked)">
           <div class="rmain">
             <div class="rname">${escapeHtml(h.name)}</div>
-            <div class="rmeta">${escapeHtml(h.sku)} · ${h.date} ${h.time} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
+            <div class="rmeta">${escapeHtml(h.sku)} · ${escapeHtml(h.date)} ${escapeHtml(h.time)} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
           </div>
           <div class="rside">
             <span class="rval">${Math.abs(h.qty)} шт</span>
@@ -131,7 +131,7 @@ async function renderReturns(){
           <input type="checkbox" class="inv-chk" aria-label="Заменили — вернуть в возвраты" onchange="restoreFromDamaged(${h.id}, this.checked)">
           <div class="rmain">
             <div class="rname">${escapeHtml(h.name)}</div>
-            <div class="rmeta">${escapeHtml(h.sku)} · ${h.date} ${h.time} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
+            <div class="rmeta">${escapeHtml(h.sku)} · ${escapeHtml(h.date)} ${escapeHtml(h.time)} · возвратов по модели всего: ${retTotals[h.sku] || 0} шт</div>
           </div>
           <div class="rside">
             <span class="rval">${Math.abs(h.qty)} шт</span>
@@ -397,8 +397,9 @@ async function handleScan(barcode){
       /* Тот же товар — просто плюс штука. Другой — набранное по прежнему
          записываем, чтобы не потерялось, и спрашиваем про новый. */
       if(pendingPrihod.barcode === String(barcode).trim()){ bumpPrihodQty(); return; }
-      await confirmPrihodScan();
+      await confirmPrihodScan(true);   // без второго сигнала: звучит новый скан
     }
+    playSound('Приход');
     showPrihodConfirm(p, barcode);
     return;
   }
@@ -412,6 +413,9 @@ async function handleScan(barcode){
   if(!ok){ lastScanSku = null; lastScanCount = 0; }
 }
 
+function discountedPrice(price, percent){
+  return Math.round((Number(price) || 0) * (100 - Math.min(99, Math.max(0, Number(percent) || 0)))) / 100;
+}
 async function applyStockOperation(p, barcode, qty, opts){
   opts = opts || {};
   qty = Math.max(1, Math.round(Number(qty)||1));
@@ -432,13 +436,16 @@ async function applyStockOperation(p, barcode, qty, opts){
   /* Звук — сразу, до записи в базу: на iOS «окно жеста» закрывается за
      доли секунды, а дальше идут await'ы к IndexedDB. Запись ниже на
      практике не срывается, а отклик по скану должен быть мгновенным. */
-  playSound(currentMode);
+  if(!opts.silent) playSound(currentMode);
 
-  const histUid = await logHistory(currentMode, barcode, p, qty, {at: opts.at});
+  /* Скидка: продажа записывается по цене со скидкой, карточка товара не меняется */
+  const disc = currentMode === 'Расход' ? Math.min(99, Math.max(0, Number(opts.discount) || 0)) : 0;
+  const sold = disc ? Object.assign({}, p, {price: discountedPrice(p.price, disc)}) : p;
+  const histUid = await logHistory(currentMode, barcode, sold, qty, {at: opts.at, extra: disc ? {discountPercent: disc, fullPrice: Number(p.price) || 0} : undefined});
   /* Каждый «Расход» = продажа, с неё партнёрам идёт процент. Начисление
      создаётся тут же и появляется у партнёров в «Балансе». */
   // начисления партнёрам — только в складах с «Балансом» (см. fullWorkspaces)
-  if(currentMode === 'Расход' && isFullWorkspace()) await createSaleCommission(p, qty, histUid, !!opts.singleOrder, opts.at, opts.groupAmount);
+  if(currentMode === 'Расход' && isFullWorkspace()) await createSaleCommission(sold, qty, histUid, !!opts.singleOrder, opts.at, opts.groupAmount);
   p.totalStock = await recalcStock(p.sku);
   showLastProduct(p);
   showStatus(p.name+' — '+currentMode.toLowerCase()+' '+sign+displayQty+' шт.', currentMode==='Расход' ? 'danger' : 'success');
@@ -515,6 +522,7 @@ async function removeSaleCommission(opUid){
 let pendingCam = null; // {product, barcode}
 function showCamConfirm(p, barcode){
   pendingCam = {product:p, barcode};
+  playSound(currentMode);   // сигнал — на сам скан, а не только на подтверждение
   document.getElementById('camConfirmName').textContent = p.name;
   document.getElementById('camConfirmStock').textContent = 'На складе сейчас: '+p.totalStock+' шт';
   document.getElementById('camQtyInput').value = 1;
@@ -568,12 +576,41 @@ let audioCtx = null;
    Флаг помнит, что это уже сделано; сбрасывается при возврате из фона —
    iOS там разрешение снимает. */
 let customSoundsPrimed = false;
+/* Состояния звука на iPhone: running, suspended и ещё interrupted (звонок,
+   блокировка, камера). Будим из любого. После возврата из фона iOS иногда
+   оставляет «running», но молчит — такой контекст пересоздаём. */
+let audioStale = false;
+function makeAudioCtx(){
+  try{ if(audioCtx && audioCtx.close && audioCtx.state !== 'closed') audioCtx.close().catch(()=>{}); }catch(e){}
+  audioCtx = null;
+  try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
+  audioStale = false;
+  return audioCtx;
+}
 function unlockAudio(){
-  if(!audioCtx){
-    try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){}
-  }
-  if(audioCtx && audioCtx.state === 'suspended'){ audioCtx.resume().catch(()=>{}); }
+  /* звук сканера слышен и при беззвучном режиме iPhone (iOS 17+) */
+  try{ if(navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; }catch(e){}
+  if(!audioCtx || audioStale || audioCtx.state === 'closed') makeAudioCtx();
+  if(audioCtx && audioCtx.state !== 'running'){ audioCtx.resume().catch(()=>{}); }
+  if(typeof warmSoundBuffers === 'function') warmSoundBuffers();
   primeCustomSounds();
+}
+/* Выполнить fn, когда звук проснётся. Не проснулся за 0,3 с — новый
+   контекст; не вышло и так — запасной способ. */
+function withAudio(fn, fallback){
+  unlockAudio();
+  if(!audioCtx){ if(fallback) fallback(); return; }
+  if(audioCtx.state === 'running'){ fn(); return; }
+  let done = false;
+  const go = ()=>{ if(done) return; done = true; try{ fn(); }catch(e){ if(fallback) fallback(); } };
+  audioCtx.resume().then(()=>{ if(audioCtx.state === 'running') go(); }).catch(()=>{});
+  setTimeout(()=>{
+    if(done) return;
+    if(audioCtx.state === 'running'){ go(); return; }
+    makeAudioCtx();
+    const p = audioCtx ? audioCtx.resume() : Promise.reject();
+    p.then(()=>{ if(audioCtx.state === 'running') go(); else if(!done){ done = true; if(fallback) fallback(); } }).catch(()=>{ if(!done){ done = true; if(fallback) fallback(); } });
+  }, 300);
 }
 /* Без {once:true}: iOS усыпляет звук, когда приложение уходит в фон или
    просто лежит без дела, и одной разблокировки на весь запуск не хватает —
@@ -587,7 +624,8 @@ document.addEventListener('keydown', unlockAudio);
 document.addEventListener('visibilitychange', ()=>{
   if(document.visibilityState === 'visible'){
     customSoundsPrimed = false;
-    if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+    audioStale = true;      // следующее касание или скан заведёт звук заново
+    if(audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(()=>{});
   }
 });
 window.addEventListener('focus', ()=>{ customSoundsPrimed = false; });
@@ -597,26 +635,15 @@ document.addEventListener('pointerdown', ()=>{ renderStorageStatus(); }, {once:t
 
 function beep(freq, startSec, durSec, gainVal){
   if(!settings.sound) return;
-  unlockAudio();
-  if(!audioCtx) return;
-  const fire = ()=>{
-    try{
-      const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
-      o.connect(g); g.connect(audioCtx.destination);
-      o.frequency.value = freq; g.gain.value = gainVal;
-      /* +0.03с запаса: тон, поставленный ровно на currentTime сразу после
-         resume(), iOS нередко проглатывает — контекст ещё «разгоняется». */
-      const t0 = audioCtx.currentTime + startSec + 0.03;
-      o.start(t0); o.stop(t0 + durSec);
-    }catch(e){}
-  };
-  /* Пробуждение звука — дело не мгновенное. Раньше сигнал ставился в
-     очередь спящему звуку и пропадал: у спящего не идут часы, и время
-     начала оказывалось в прошлом. Отсюда «звук через раз». */
-  if(audioCtx.state === 'suspended'){
-    audioCtx.resume().then(fire).catch(()=>{});
-  } else {
-    fire();
-  }
+  window.__sounds = (window.__sounds || 0) + 1;
+  withAudio(()=>{
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value = freq; g.gain.value = gainVal;
+    /* +0.03с запаса: тон, поставленный ровно на currentTime сразу после
+       resume(), iOS нередко проглатывает — контекст ещё «разгоняется». */
+    const t0 = audioCtx.currentTime + startSec + 0.03;
+    o.start(t0); o.stop(t0 + durSec);
+  });
 }
 
