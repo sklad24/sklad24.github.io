@@ -1,6 +1,6 @@
 /* Версию бампаем при КАЖДОЙ выкладке — иначе у установленных приложений
    останется старый кеш, и правки увидят не сразу. */
-const CACHE_NAME = 'sklad-v137';
+const CACHE_NAME = 'sklad-v138';
 
 /* Всё, что нужно приложению для полностью автономной работы: оболочка,
    иконки, сканер штрихкодов, генератор QR и шрифты. Раньше сканер, QR и
@@ -24,23 +24,23 @@ const ASSETS = [
   /* Свои скрипты и стили — с номером версии в адресе (его поднимает
      выкладка вместе с CACHE_NAME): новая страница никогда не получит из
      кеша старый кусок кода, а старая — новый. */
-  './css/app.css?v=137',
-  './sync-config.js?v=137',
-  './js/db.js?v=137',
-  './js/sync-ui.js?v=137',
-  './js/input.js?v=137',
-  './js/returns-scan.js?v=137',
-  './js/sounds.js?v=137',
-  './js/stock-history.js?v=137',
-  './js/xlsx-writer.js?v=137',
-  './js/finance.js?v=137',
-  './js/balance.js?v=137',
-  './js/admin.js?v=137',
-  './js/profile-sheet.js?v=137',
-  './js/analytics.js?v=137',
-  './js/settings-roles.js?v=137',
-  './js/backup-labels.js?v=137',
-  './sync.js?v=137',
+  './css/app.css?v=138',
+  './sync-config.js?v=138',
+  './js/db.js?v=138',
+  './js/sync-ui.js?v=138',
+  './js/input.js?v=138',
+  './js/returns-scan.js?v=138',
+  './js/sounds.js?v=138',
+  './js/stock-history.js?v=138',
+  './js/xlsx-writer.js?v=138',
+  './js/finance.js?v=138',
+  './js/balance.js?v=138',
+  './js/admin.js?v=138',
+  './js/profile-sheet.js?v=138',
+  './js/analytics.js?v=138',
+  './js/settings-roles.js?v=138',
+  './js/backup-labels.js?v=138',
+  './sync.js?v=138',
   './fonts/fonts.css',
   './fonts/Onest-cyrillic.woff2',
   './fonts/Onest-latin.woff2',
@@ -104,6 +104,8 @@ self.addEventListener('fetch', (e) => {
 
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
+  // ответы сервера (товары, вход) не кэшируем никогда: они должны быть свежими и не оставаться на устройстве
+  if (['/auth/v1/', '/rest/v1/', '/realtime/v1/'].some((x) => url.pathname.includes(x))) return;
 
   /* Саму страницу берём из сети и только при её отсутствии — из кеша.
      Иначе после выкладки правок пользователь видел бы старую версию
