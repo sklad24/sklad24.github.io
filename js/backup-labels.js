@@ -212,7 +212,7 @@ async function renderSnapshots(){
       <button class="btn primary sm" id="rbGo" onclick="rbGo()" ${master ? '' : 'disabled'}>Откатить</button>
     </div>
     <div class="t-caption" id="rbInfo" style="margin-top:6px;color:var(--text-secondary);"></div>
-    ${master ? '' : `<div class="t-caption" style="margin-top:8px;color:var(--text-secondary);">Откатить можно только на главном устройстве (галочка выше).</div>`}`;
+    ${master ? '' : `<div class="t-caption" style="margin-top:8px;color:var(--text-secondary);">Откатить можно только на главном устройстве (галочка ниже).</div>`}`;
   rbPick();
 }
 /* Какая копия есть за выбранное число — и можно ли откатиться на неё. */
