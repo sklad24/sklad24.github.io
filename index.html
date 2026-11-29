@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=135">
+<link rel="stylesheet" href="css/app.css?v=136">
 </head>
 <body>
 
@@ -497,7 +497,7 @@
         <div id="membersList"></div>
       </div>
 
-      <div data-group="backup" class="card">
+      <div data-group="backup" class="card admin-only" id="backupCard">
         <div class="card-head"><span class="t-eyebrow">Резервная копия</span></div>
         <div class="btn-row">
           <button class="btn ghost" onclick="exportBackup()"><svg class="icon"><use href="#i-download"/></svg>Экспорт</button>
@@ -530,10 +530,6 @@
         <div class="t-caption" style="margin:-4px 0 var(--sp-2);color:var(--text-tertiary);">Сервер сам сохраняет все данные склада каждую ночь и хранит 30 дней. «Откатить» вернёт товары, историю и начисления на всех телефонах к моменту копии — работает на главном устройстве. Перед откатом нынешнее состояние тоже сохраняется, так что откат можно отменить.</div>
         <div id="snapshotsList"></div>
         <div class="alert" id="storageStatus"></div>
-      </div>
-      <div data-group="backup" id="dangerCard" class="card admin-only">
-        <div class="card-head"><span class="t-eyebrow" style="color:var(--danger);">Опасная зона</span></div>
-        <button class="btn danger" style="width:100%" onclick="wipeAll()"><svg class="icon"><use href="#i-trash"/></svg>Очистить все данные</button>
       </div>
     </section>
 
@@ -879,8 +875,8 @@
   <div class="sheet-grip" aria-hidden="true"></div>
   <button type="button" class="sheet-row" onclick="openSettingsAt('account')"><span class="sheet-ico"><svg class="icon"><use href="#i-gear"/></svg></span>Аккаунт и синхронизация<span class="sheet-chev">›</span></button>
   <button type="button" class="sheet-row" onclick="openSettingsAt('store')"><span class="sheet-ico"><svg class="icon"><use href="#i-box"/></svg></span>Склад: логотип, параметры, звуки<span class="sheet-chev">›</span></button>
-  <button type="button" class="sheet-row" onclick="openSettingsAt('partners')"><span class="sheet-ico"><svg class="icon"><use href="#i-swap"/></svg></span>Партнёры и аккаунты<span class="sheet-chev">›</span></button>
-  <button type="button" class="sheet-row" onclick="openSettingsAt('backup')"><span class="sheet-ico"><svg class="icon"><use href="#i-download"/></svg></span>Копии и данные<span class="sheet-chev">›</span></button>
+  <button type="button" class="sheet-row full-only" onclick="openSettingsAt('partners')"><span class="sheet-ico"><svg class="icon"><use href="#i-swap"/></svg></span>Партнёры и аккаунты<span class="sheet-chev">›</span></button>
+  <button type="button" class="sheet-row admin-only" onclick="openSettingsAt('backup')"><span class="sheet-ico"><svg class="icon"><use href="#i-download"/></svg></span>Копии и данные<span class="sheet-chev">›</span></button>
 </div>
 
 <!-- Мультизаказ: выбранные галочками товары проходят одним заказом -->
@@ -1079,20 +1075,20 @@
 <script src="vendor/zxing.min.js"></script>
 <script src="vendor/qrcode.min.js"></script>
 <script src="vendor/supabase.min.js"></script>
-<script src="sync-config.js?v=135"></script>
-<script src="js/db.js?v=135"></script>
-<script src="js/sync-ui.js?v=135"></script>
-<script src="js/input.js?v=135"></script>
-<script src="js/returns-scan.js?v=135"></script>
-<script src="js/sounds.js?v=135"></script>
-<script src="js/stock-history.js?v=135"></script>
-<script src="js/xlsx-writer.js?v=135"></script>
-<script src="js/finance.js?v=135"></script>
-<script src="js/balance.js?v=135"></script>
-<script src="js/analytics.js?v=135"></script>
-<script src="js/settings-roles.js?v=135"></script>
-<script src="js/backup-labels.js?v=135"></script>
+<script src="sync-config.js?v=136"></script>
+<script src="js/db.js?v=136"></script>
+<script src="js/sync-ui.js?v=136"></script>
+<script src="js/input.js?v=136"></script>
+<script src="js/returns-scan.js?v=136"></script>
+<script src="js/sounds.js?v=136"></script>
+<script src="js/stock-history.js?v=136"></script>
+<script src="js/xlsx-writer.js?v=136"></script>
+<script src="js/finance.js?v=136"></script>
+<script src="js/balance.js?v=136"></script>
+<script src="js/analytics.js?v=136"></script>
+<script src="js/settings-roles.js?v=136"></script>
+<script src="js/backup-labels.js?v=136"></script>
 <!-- после основного кода: синхронизация опирается на его функции -->
-<script src="sync.js?v=135"></script>
+<script src="sync.js?v=136"></script>
 </body>
 </html>
