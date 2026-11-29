@@ -64,6 +64,10 @@ const AUTH_TEXT = {
              label:'E-mail', ph:'ivan@mail.ru', btn:'Создать склад'},
   partner:  {title:'Вход для партнёра', hint:'Введите код приглашения от владельца, а логин и пароль придумайте свои.',
              label:'E-mail или логин', ph:'например, ivan@mail.ru', btn:'Войти'},
+  forgot:   {title:'Забыли пароль?', hint:'Введите e-mail, на который зарегистрирован склад. Пришлём код.',
+             label:'E-mail', ph:'ivan@mail.ru', btn:'Получить код'},
+  code:     {title:'Введите код', hint:'', label:'', ph:'', btn:'Подтвердить'},
+  recover:  {title:'Новый пароль', hint:'', label:'', ph:'', btn:'Сохранить и войти'},
   change:   {title:'Новый пароль', hint:'Придумайте новый пароль, не короче 6 символов. На других устройствах нужно будет войти заново.',
              label:'', ph:'', btn:'Сохранить'}
 };
@@ -72,8 +76,10 @@ function openPinModal(mode){
   const bg = document.getElementById('pinModalBg');
   if(!bg) return;
   const isChange = (mode === 'change');
+  const isCode = (mode === 'code' || mode === 'recover');
   const t = AUTH_TEXT[mode];
   document.getElementById('pinError').classList.remove('show');
+  document.getElementById('pinSubmit').disabled = false;
   const pass = document.getElementById('pinInput');
   pass.value = '';
   pass.type = 'password';
@@ -82,19 +88,27 @@ function openPinModal(mode){
   document.getElementById('pinEye').innerHTML = '<svg class="icon"><use href="#i-eye"/></svg>';
 
   const loginInput = document.getElementById('loginInput');
-  document.getElementById('loginField').style.display = isChange ? 'none' : 'block';
-  loginInput.value = (mode === 'login' && window.Sync && Sync.lastLogin) ? Sync.lastLogin() : '';
+  document.getElementById('loginField').style.display = (isChange || isCode) ? 'none' : 'block';
+  document.getElementById('passField').hidden = (mode === 'forgot' || mode === 'code');
+  document.getElementById('passLabel').textContent = mode === 'recover' ? 'Новый пароль' : 'Пароль';
+  document.getElementById('mailCodeField').hidden = !isCode;
+  document.getElementById('mailCodeInput').value = '';
+  document.getElementById('mailCodeInput').disabled = false;
+  document.getElementById('resendBtn').hidden = !isCode;
+  document.getElementById('authConsent').hidden = !((mode === 'register' || mode === 'partner') && window.Sync && Sync.emailCodes && Sync.emailCodes());
+  document.getElementById('agreeTerms').checked = document.getElementById('agreeData').checked = false;
+  const typed = loginInput.value.trim();
+  loginInput.value = (mode === 'login' && window.Sync && Sync.lastLogin) ? Sync.lastLogin() : (mode === 'forgot' && typed.indexOf('@') > 0 && !/@sklad\.app$/.test(typed) ? typed : '');
   loginInput.placeholder = t.ph;
-  loginInput.type = mode === 'register' ? 'email' : 'text';
-  pass.setAttribute('autocomplete', (isChange || mode === 'register') ? 'new-password' : 'current-password');
+  loginInput.type = (mode === 'register' || mode === 'forgot') ? 'email' : 'text';
+  pass.setAttribute('autocomplete', (isChange || mode === 'register' || mode === 'recover') ? 'new-password' : 'current-password');
   document.getElementById('loginLabel').textContent = t.label;
   document.getElementById('pinTitle').textContent = t.title;
-  document.getElementById('pinHint').textContent = t.hint;
+  document.getElementById('pinHint').textContent = isCode && mailFlow ? 'Отправили 6 цифр на ' + mailFlow.email + '. Если письма нет, проверьте «Спам».' : t.hint;
   document.getElementById('pinSubmitText').textContent = t.btn;
-  const note = document.getElementById('authNote');
-  if(note) note.style.display = mode === 'login' ? 'block' : 'none';
   // на основном входе — все пути; в остальных шагах только «Назад ко входу»
-  document.querySelectorAll('.auth-skip').forEach(b=>{ b.style.display = mode === 'login' ? 'block' : 'none'; });
+  ['regToggleBtn','forgotBtn'].forEach(id=>{ document.getElementById(id).style.display = mode === 'login' ? 'block' : 'none'; });
+  document.getElementById('empToggleBtn').style.display = mode === 'register' ? 'block' : 'none';   // партнёр заходит из регистрации
   // «Назад»: из смены пароля — обратно в приложение, из остальных шагов — ко входу
   document.getElementById('authBackBtn').hidden = (mode === 'login') && !isAddingSlot();
   document.getElementById('authBackText').textContent = isAddingSlot() && mode === 'login' ? 'Назад к прежнему складу' : (isChange ? 'Назад' : 'Назад ко входу');
@@ -110,7 +124,7 @@ function openPinModal(mode){
   bg.dataset.mode = mode;
   bg.classList.add('show');
   setTimeout(()=>{
-    const focusId = (isChange || document.getElementById('loginInput').value) ? 'pinInput' : 'loginInput';
+    const focusId = isCode ? 'mailCodeInput' : (isChange || document.getElementById('loginInput').value) ? 'pinInput' : 'loginInput';
     document.getElementById(focusId).focus();
   }, 60);
 }
@@ -123,7 +137,69 @@ function authBack(){
   else if(isAddingSlot()) Sync.cancelAddSlot();
   else openPinModal('login');
 }
+/* ---- Коды на почту ----
+   mailFlow: {kind:'signup'|'recovery', email, invite?, verified?} */
+let mailFlow = null, resendTimer = null;
+function startMailFlow(flow){
+  mailFlow = flow;
+  openPinModal(flow.kind === 'recovery' ? 'recover' : 'code');
+  startResendWait();
+}
+function startResendWait(){
+  const b = document.getElementById('resendBtn');
+  clearInterval(resendTimer);
+  let left = 60;
+  const tick = ()=>{
+    b.disabled = left > 0;
+    b.textContent = left > 0 ? 'Новый код можно запросить через ' + left + ' с' : 'Отправить код ещё раз';
+    if(left-- <= 0) clearInterval(resendTimer);
+  };
+  tick();
+  resendTimer = setInterval(tick, 1000);
+}
+async function resendMailCode(){
+  if(!mailFlow) return;
+  document.getElementById('resendBtn').disabled = true;
+  const r = await Sync.resendCode(mailFlow.kind, mailFlow.email);
+  if(!r.ok){ pinFail(r.error); document.getElementById('resendBtn').disabled = false; return; }
+  document.getElementById('pinError').classList.remove('show');
+  toast('Новый код отправлен');
+  startResendWait();
+}
+async function submitMailCode(){
+  const flow = mailFlow;
+  if(!flow){ openPinModal('login'); return; }
+  const code = document.getElementById('mailCodeInput').value.trim();
+  const password = document.getElementById('pinInput').value || '';
+  if(!flow.verified && code.length !== 6){ pinFail('Введите 6 цифр из письма'); return; }
+  if(flow.kind === 'recovery' && password.length < 6){ pinFail('Пароль — не короче 6 символов'); return; }
+  document.getElementById('pinSubmit').disabled = true;
+  const r = await Sync.confirmCode(flow.kind, flow.email, code, password, flow.verified);
+  document.getElementById('pinSubmit').disabled = false;
+  if(!r.ok){
+    if(r.verified){ flow.verified = true; document.getElementById('mailCodeInput').disabled = true; }
+    pinFail(r.error); return;
+  }
+  clearInterval(resendTimer);
+  mailFlow = null;
+  if(flow.invite){
+    const jr = await Sync.joinWorkspace(flow.invite, '');
+    if(!jr.ok){ openPinModal('partner'); pinFail(jr.error || 'Не удалось присоединиться по коду'); return; }
+  }
+  if(r.switched){ location.reload(); return; }
+  closePinModal();
+  toast(flow.invite ? 'Вы вошли как партнёр' : flow.kind === 'recovery' ? 'Пароль изменён, вход выполнен' : 'Новый склад создан');
+  await Sync.start();
+}
+async function submitForgot(login){
+  document.getElementById('pinSubmit').disabled = true;
+  const r = await Sync.resendCode('recovery', login);
+  document.getElementById('pinSubmit').disabled = false;
+  if(!r.ok){ pinFail(r.error); return; }
+  startMailFlow({kind:'recovery', email: r.email});
+}
 function showForgotHint(){
+  if(window.Sync && Sync.emailCodes && Sync.emailCodes()){ openPinModal('forgot'); return; }
   const el = document.getElementById('forgotHint');
   if(el) el.hidden = !el.hidden;
 }
@@ -148,8 +224,11 @@ async function submitPin(){
   const bg = document.getElementById('pinModalBg');
   const mode = bg ? bg.dataset.mode : 'login';
 
+  if(mode === 'code' || mode === 'recover') return submitMailCode();
+  if(mode === 'forgot') return submitForgot(login);
   if(password.length < 6){ pinFail('Пароль — не короче 6 символов'); return; }
   if(mode !== 'change' && !login){ pinFail('Укажите логин'); return; }
+  if(!document.getElementById('authConsent').hidden && !(document.getElementById('agreeTerms').checked && document.getElementById('agreeData').checked)){ pinFail('Отметьте обе галочки, чтобы продолжить'); return; }
   document.getElementById('pinSubmit').disabled = true;
 
   if(mode === 'change'){
@@ -167,6 +246,7 @@ async function submitPin(){
     if(!code){ pinFail('Введите код приглашения'); return; }
     setSyncLine('Проверяем…');
     const si = await Sync.signIn(login, password, 'auto');
+    if(si.needCode){ startMailFlow({kind:'signup', email: si.email, invite: code}); if(si.error) pinFail(si.error); return; }
     if(!si.ok){ pinFail(si.error || 'Не удалось войти'); setSyncLine(describeSync('signed-out')); return; }
     const jr = await Sync.joinWorkspace(code, '');
     document.getElementById('pinSubmit').disabled = false;
@@ -182,6 +262,7 @@ async function submitPin(){
   setSyncLine('Проверяем…');
   const res = await Sync.signIn(login, password, mode === 'register' ? 'register' : 'login');
   document.getElementById('pinSubmit').disabled = false;
+  if(res.needCode){ setSyncLine(describeSync('signed-out')); startMailFlow({kind:'signup', email: res.email}); if(res.error) pinFail(res.error); return; }
   if(!res.ok){
     pinFail(res.error || 'Не удалось войти');
     setSyncLine(describeSync('signed-out'));
@@ -295,7 +376,16 @@ async function initSync(){
   const started = await Sync.start();
   if(started && await applyIncomingTransfers()) await renderStock();
   await moveToNewAddressIfOld(started);
-  if(!started) openPinModal('login');
+  /* Сети нет, но человек уже входил — работаем на устройстве, а обмен
+     начнётся, когда связь появится. Окно входа показываем, только если
+     входа действительно нет. */
+  if(!started){
+    if(Sync.hasOfflineSession()){
+      setSyncLine(describeSync('offline'));
+      const again = async ()=>{ if(await Sync.start()) window.removeEventListener('online', again); };
+      window.addEventListener('online', again);
+    } else openPinModal(location.hash === '#register' ? 'register' : 'login');   // с лендинга — сразу регистрация
+  }
   await applyRoleUI();
 }
 
@@ -351,9 +441,10 @@ function showSection(name, btn){
   if(name==='inv') renderInvList();
   if(name==='returns') renderReturns();
   if(name==='settings') refreshSettingsSeg();
+  if(name==='admin'){ loadAdminUsers(); applyMasterUI(); renderSnapshots(); renderStorageStatus(); }
   if(name==='history') renderHistory();
   if(name==='stats') { renderStats(); renderReports(); }
-  if(name==='settings'){ renderStorageStatus(); renderSyncStatusBox(); renderSoundRows(); renderSnapshots(); renderAccountsCard(); }
+  if(name==='settings'){ renderSyncStatusBox(); renderSoundRows(); renderAccountsCard(); }
   if(name==='finance') { renderFinance(currentFinancePeriod, null); renderFinSubTab(); }
   if(name==='balance') { renderBalance(currentBalancePeriod, null); }
 }
