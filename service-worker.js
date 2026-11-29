@@ -1,6 +1,6 @@
 /* Версию бампаем при КАЖДОЙ выкладке — иначе у установленных приложений
    останется старый кеш, и правки увидят не сразу. */
-const CACHE_NAME = 'sklad-v136';
+const CACHE_NAME = 'sklad-v137';
 
 /* Всё, что нужно приложению для полностью автономной работы: оболочка,
    иконки, сканер штрихкодов, генератор QR и шрифты. Раньше сканер, QR и
@@ -24,21 +24,23 @@ const ASSETS = [
   /* Свои скрипты и стили — с номером версии в адресе (его поднимает
      выкладка вместе с CACHE_NAME): новая страница никогда не получит из
      кеша старый кусок кода, а старая — новый. */
-  './css/app.css?v=136',
-  './sync-config.js?v=136',
-  './js/db.js?v=136',
-  './js/sync-ui.js?v=136',
-  './js/input.js?v=136',
-  './js/returns-scan.js?v=136',
-  './js/sounds.js?v=136',
-  './js/stock-history.js?v=136',
-  './js/xlsx-writer.js?v=136',
-  './js/finance.js?v=136',
-  './js/balance.js?v=136',
-  './js/analytics.js?v=136',
-  './js/settings-roles.js?v=136',
-  './js/backup-labels.js?v=136',
-  './sync.js?v=136',
+  './css/app.css?v=137',
+  './sync-config.js?v=137',
+  './js/db.js?v=137',
+  './js/sync-ui.js?v=137',
+  './js/input.js?v=137',
+  './js/returns-scan.js?v=137',
+  './js/sounds.js?v=137',
+  './js/stock-history.js?v=137',
+  './js/xlsx-writer.js?v=137',
+  './js/finance.js?v=137',
+  './js/balance.js?v=137',
+  './js/admin.js?v=137',
+  './js/profile-sheet.js?v=137',
+  './js/analytics.js?v=137',
+  './js/settings-roles.js?v=137',
+  './js/backup-labels.js?v=137',
+  './sync.js?v=137',
   './fonts/fonts.css',
   './fonts/Onest-cyrillic.woff2',
   './fonts/Onest-latin.woff2',
