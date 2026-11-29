@@ -1133,3 +1133,5 @@ body{background:radial-gradient(120% 60% at 8% 0%,#DCE6FF 0%,transparent 60%),ra
 .stock-tabrow .stock-tabs button{min-height:34px;padding:0 10px;font-size:14px;}
 .stock-tabrow #stockActions{margin:0;flex:none;}
 .stock-tabrow #stockActions .icon-btn-lg{width:40px;height:40px;min-width:40px;border-radius:12px;}
+/* расстояние от поиска до первой строки — как сверху от поиска */
+#sec-stock #stockList{margin-top:12px;}
