@@ -170,11 +170,50 @@
 
   /* ---- Коды на почту (включаются CFG.emailCodes) ---- */
   function emailCodes(){ return !!CFG.emailCodes; }
+  /* Старые логины без почты (max_krew): привязать настоящую почту кодом. */
+  async function needsEmail(){
+    if(!CFG.emailCodes || !init()) return false;
+    try{ const {data} = await client.auth.getSession(); const e = data && data.session && data.session.user && data.session.user.email; return !!e && /@sklad\.app$/.test(e); }catch(e){ return false; }
+  }
+  async function bindEmail(email){
+    email = String(email || '').trim().toLowerCase();
+    if(!isRealEmail(email)) return {ok:false, error:'Проверьте e-mail: похоже, в нём ошибка.'};
+    const {error} = await client.auth.updateUser({email});
+    return error ? {ok:false, error: /already.*registered|exists/i.test(String(error.message)) ? 'Эта почта уже занята другим аккаунтом.' : authErrorText(error)} : {ok:true, email};
+  }
+  async function confirmBindEmail(email, token){
+    const v = await client.auth.verifyOtp({email, token, type:'email_change'});
+    if(v.error) return {ok:false, error: authErrorText(v.error)};
+    rememberLogin(email);
+    try{ await client.auth.refreshSession(); }catch(e){}
+    return {ok:true};
+  }
+  /* Второй шаг входа: сервер не отдаёт данные, пока нет кода из письма. */
+  let secondStep = false;
+  async function checkSecondStep(){
+    secondStep = false;
+    if(!CFG.emailCodes) return false;
+    try{ const {data, error} = await client.rpc('need_second_step'); secondStep = !error && data === true; }catch(e){}
+    return secondStep;
+  }
+  async function sendSecondCode(){
+    const {data} = await client.auth.getSession();
+    const email = data && data.session && data.session.user && data.session.user.email || '';
+    const {error} = await client.auth.signInWithOtp({email, options:{shouldCreateUser:false}});
+    return error ? {ok:false, email, error: authErrorText(error)} : {ok:true, email};
+  }
+  async function confirmSecondCode(email, token){
+    const v = await client.auth.verifyOtp({email, token, type:'email'});
+    if(v.error) return {ok:false, error: authErrorText(v.error)};
+    secondStep = false;
+    return {ok:true};
+  }
   function isRealEmail(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && !/@sklad\.app$/.test(e); }
   function authErrorText(error){
     const code = String(error && error.code || ''), m = String(error && error.message || '');
     if(code === 'otp_expired' || /expired or is invalid|otp.*(expired|invalid)/i.test(m)) return 'Код неверный или устарел. Проверьте цифры или запросите новый.';
     if(code === 'over_email_send_rate_limit' || /after \d+ seconds|email rate limit/i.test(m)) return 'Письмо уже отправлено. Новый код можно запросить через минуту.';
+    if(/too many attempts/i.test(m)) return 'Слишком много неверных попыток. Подождите 15 минут или восстановите пароль.';
     if(error && error.status === 429 || /rate limit/i.test(m)) return 'Слишком много попыток. Подождите несколько минут.';
     if(code === 'same_password' || /different from the old/i.test(m)) return 'Это ваш прежний пароль. Придумайте другой.';
     if(code === 'weak_password' || /at least [0-9]+ characters|weak/i.test(m)) return 'Пароль слишком простой. Придумайте длиннее.';
@@ -269,6 +308,18 @@
     try{ const l = JSON.parse(localStorage.getItem(slotKey('sklad-ws-list')) || 'null'); return Array.isArray(l) ? l : []; }catch(e){ return []; }
   }
   let wsList = readWsList();   // [{id:'own'|owner_id, name, role}]
+  /* Несколько складов в одном аккаунте (CFG.multiWarehouse): список — на
+     сервере, таблица warehouses. Первый склад — 'own' (его id = id аккаунта),
+     остальные идут под своим id. ownWs — открытый свой склад, кроме первого. */
+  function readOwnWs(){
+    if(!CFG.multiWarehouse) return null;
+    let a = ''; try{ a = localStorage.getItem(slotKey(WS_ACTIVE_KEY)) || ''; }catch(e){}
+    const w = wsList.find(x=> x.id === a);
+    return w && w.role === 'owner' && a !== 'own' ? a : null;
+  }
+  let ownWs = readOwnWs();
+  function ownId(user){ return ownWs || user.id; }
+  function rpcWs(args){ return ownWs ? Object.assign({p_ws: ownWs}, args || {}) : (args || {}); }
 
   async function resolveMembership(){
     if(!ready()) return membership;              // без связи держимся кэша
@@ -297,7 +348,19 @@
         hasOwn = !!(own.data && own.data.length);
       }
       const list = [];
-      if(hasOwn) list.push({id:'own', name:'Мой склад', role:'owner'});
+      if(CFG.multiWarehouse){
+        const wh = await client.from('warehouses').select('id,title,created_at').eq('account_id', user.id).order('created_at', {ascending:true});
+        if(wh.error) throw wh.error;
+        const mine = (wh.data || []).sort((a, b)=> (b.id === user.id) - (a.id === user.id));   // первый склад — первым
+        if(mine.length > 1) hasOwn = true;
+        const ids = mine.map(w=> w.id), titles = {};
+        if(ids.length > 1){
+          const r = await client.from('app_settings').select('user_id,value').eq('key','app').in('user_id', ids);
+          (r.data || []).forEach(s=>{ if(s.value && s.value.company && s.value.company !== 'Склад') titles[s.user_id] = s.value.company; });
+        }
+        if(hasOwn) mine.forEach((w, i)=> list.push({id: w.id === user.id ? 'own' : w.id, name: titles[w.id] || w.title || ('Склад ' + (i + 1)), role:'owner'}));
+      } else if(hasOwn) list.push({id:'own', name:'Мой склад', role:'owner'});
+      if(!list.length && !rows.length) list.push({id:'own', name:'Мой склад', role:'owner'});
       rows.forEach((x, i)=> list.push({id:x.owner_id, name: names[x.owner_id] || ('Склад ' + (i + 1)), role: x.role || 'employee', member: x}));
       wsList = list.map(w=> ({id:w.id, name:w.name, role:w.role}));
       try{ localStorage.setItem(slotKey('sklad-ws-list'), JSON.stringify(wsList)); }catch(e){}
@@ -312,6 +375,7 @@
       }catch(e){}
       const cur = list.find(w=> w.id === active);
       membership = cur.member || null;           // достоверный ответ
+      ownWs = CFG.multiWarehouse && cur.role === 'owner' && !cur.member && cur.id !== 'own' ? cur.id : null;
       writeCachedMembership(membership);
       // открыта база другого склада (выбор сменился) — перезапуск на нужную
       if(typeof window.dbNameForWs === 'function' && window.dbNameForWs(active) !== window.DB_NAME_IN_USE){
@@ -325,7 +389,9 @@
     if(!init()) return false;
     try{
       const {data} = await client.auth.getSession();
-      const email = String(data && data.session && data.session.user && data.session.user.email || '').toLowerCase();
+      const su = data && data.session && data.session.user;
+      if(su && (CFG.adminIds || []).includes(su.id)) return true;
+      const email = String(su && su.email || '').toLowerCase();
       return !!email && (CFG.admins || []).map(x=> String(x).toLowerCase()).includes(email);
     }catch(e){ return false; }
   }
@@ -342,6 +408,21 @@
     return error ? {ok:false, error:error.message} : {ok:true};
   }
   function workspaces(){ return wsList.slice(); }
+  function multiWarehouse(){ return !!CFG.multiWarehouse; }
+  /* Новый склад в этом же аккаунте: появится на всех устройствах. */
+  async function createWarehouse(title){
+    if(!ready() || !navigator.onLine) return {ok:false, error:'нужна сеть'};
+    const {data, error} = await client.rpc('create_warehouse', {p_title: title || ''});
+    if(error) return {ok:false, error: error.message};
+    await resolveMembership();
+    return {ok:true, id: data};
+  }
+  /* Второй и следующие склады — такие же полные, как первый склад аккаунта. */
+  async function accountIsFull(){
+    if(!ownWs) return false;
+    const u = await currentUser();
+    return !!u && (CFG.fullWorkspaces || []).includes(u.id);
+  }
   function activeWorkspace(){ try{ return localStorage.getItem(slotKey(WS_ACTIVE_KEY)) || ''; }catch(e){ return ''; } }
   function switchWorkspace(id){
     if(!wsList.some(w=> w.id === id)) return false;
@@ -424,7 +505,7 @@
   async function workspaceOwnerId(){
     if(membership) return membership.owner_id;
     const u = await currentUser();
-    return u ? u.id : null;
+    return u ? ownId(u) : null;
   }
 
   /* Владелец: гарантированно получить свой код (создаётся при первом вызове). */
@@ -432,14 +513,14 @@
     if(!ready() || membership) return null;
     if(!(await currentUser())) return null;   // без входа кода нет
     try{
-      const {data, error} = await client.rpc('ensure_workspace');
+      const {data, error} = await client.rpc('ensure_workspace', rpcWs());
       if(!error) inviteCode = data || null;
     }catch(e){}
     return inviteCode;
   }
   async function rotateInviteCode(){
     if(!ready() || membership) return {ok:false, error:'Только для владельца'};
-    const {data, error} = await client.rpc('rotate_invite_code');
+    const {data, error} = await client.rpc('rotate_invite_code', rpcWs());
     if(error) return {ok:false, error:error.message};
     inviteCode = data || null;
     return {ok:true, code:inviteCode};
@@ -455,6 +536,7 @@
       p_name: String(name || '').trim()
     });
     if(error) return {ok:false, error: error.message};
+    if(!data) return {ok:false, error:'Неверный или отключённый код приглашения'};
     // только что подключённый склад сразу становится открытым
     if(data){ try{ localStorage.setItem(slotKey(WS_ACTIVE_KEY), data); }catch(e){} }
     await resolveMembership();
@@ -469,7 +551,7 @@
     const {data, error} = await client
       .from('workspace_members')
       .select('member_id, name, role, created_at')
-      .eq('owner_id', me.id)
+      .eq('owner_id', ownId(me))
       .order('created_at', {ascending:true});
     return error ? [] : (data || []);
   }
@@ -479,7 +561,7 @@
     const {error} = await client
       .from('workspace_members')
       .delete()
-      .eq('owner_id', user.id)
+      .eq('owner_id', ownId(user))
       .eq('member_id', memberId);
     return error ? {ok:false, error:error.message} : {ok:true};
   }
@@ -890,7 +972,7 @@
   async function serverLiveUids(){
     const user = await currentUser();
     if(!ready() || !user) return null;
-    const wsOwner = membership ? membership.owner_id : user.id;
+    const wsOwner = membership ? membership.owner_id : ownId(user);
     try{ return new Set(await listServerLiveKeys('operations', 'uid', wsOwner)); }
     catch(e){ return null; }
   }
@@ -913,7 +995,7 @@
     emit('syncing', {reason:'главное устройство'});
     try{
       if(prepare) await prepare();
-      const wsOwner = user.id;
+      const wsOwner = ownId(user);
       const stores = ['products','history','adspend','orders','payouts'];
       const optional = new Set(['orders','payouts']);
       const missingTable = e => /does not exist|schema cache|Could not find the table/i.test(String(e && e.message || e));
@@ -1002,14 +1084,14 @@
 
   async function takeSnapshot(kind){
     if(!ready() || membership) return {ok:false, error:'только владелец'};
-    const {data, error} = await client.rpc('take_snapshot', {p_kind: kind || 'manual'});
+    const {data, error} = await client.rpc('take_snapshot', rpcWs({p_kind: kind || 'manual'}));
     return error ? {ok:false, error:error.message} : {ok:true, id:data};
   }
   async function listSnapshots(){
     if(!ready() || membership) return [];
     const user = await currentUser(); if(!user) return [];
     const {data, error} = await client.from('snapshots').select('id,kind,taken_at,counts')
-      .eq('user_id', user.id).order('taken_at', {ascending:false}).limit(60);
+      .eq('user_id', ownId(user)).order('taken_at', {ascending:false}).limit(60);
     if(error) throw new Error(error.message);
     return data || [];
   }
@@ -1061,6 +1143,7 @@
      доезжали (так, например, «застревали» чужие удаления). */
   function syncNow(reason){
     if(!ready()) return Promise.resolve({ok:false, error:'нет настроек'});
+    if(secondStep) return Promise.resolve({ok:false, error:'нужен код из письма'});
     if(pendingSync) return pendingSync;
     const p = runSync(reason, ()=>{ if(pendingSync === p) pendingSync = null; });
     pendingSync = p;
@@ -1097,7 +1180,7 @@
          Владелец — как раньше. wsOwner: чей это склад (для сотрудника —
          владелец пространства, для владельца — он сам). */
       const emp = !!membership;
-      const wsOwner = emp ? membership.owner_id : user.id;
+      const wsOwner = emp ? membership.owner_id : ownId(user);
       const pushList = emp ? [] : ['products','history','adspend','orders','payouts'];
       const pullList = emp ? ['products','history','orders','payouts']
                            : ['products','history','adspend','orders','payouts'];
@@ -1186,7 +1269,14 @@
         if(typeof window.applyRoleUI === 'function') window.applyRoleUI();
         syncNow('состав сотрудников');
       })
-      .subscribe();
+      /* Канал открылся (или открылся заново) и сервер начал следить за базой:
+         забираем то, что изменилось, пока связи не было. */
+      .on('system', {}, p=>{ if(p && p.status === 'ok' && p.extension === 'postgres_changes') syncNow('обмен подключён'); });
+    if(CFG.multiWarehouse) channel.on('postgres_changes', {event:'*', schema:'public', table:'warehouses'}, async ()=>{
+      await resolveMembership();
+      if(typeof window.applyRoleUI === 'function') await window.applyRoleUI();
+    });
+    channel.subscribe();
   }
   function stopRealtime(){
     if(channel && client){ try{ client.removeChannel(channel); }catch(e){} }
@@ -1200,6 +1290,11 @@
     if(await window.localAccountUid() !== user.id){
       // вход сохранился с прошлого раза, а база ещё не помечена (старая версия)
       if(await claimDevice(user)){ location.reload(); return false; }
+    }
+    if(await checkSecondStep()){
+      emit('signed-out');
+      if(typeof window.askSecondCode === 'function') window.askSecondCode();
+      return false;
     }
     await resolveMembership();
     if(!membership) await ensureInviteCode();   // владелец — заводим код при первом запуске
@@ -1222,6 +1317,7 @@
     startRealtime, stopRealtime, onStatus, ready, lastLogin,
     isConfigured: ()=> Boolean(CFG.url && CFG.key),
     // роли и кабинет сотрудника
+    multiWarehouse, createWarehouse, accountIsFull, needsEmail, bindEmail, confirmBindEmail, sendSecondCode, confirmSecondCode, secondStepPending: ()=> secondStep,
     emailCodes, resendCode, confirmCode, hasOfflineSession, adminCall, adminPanel,
     resolveMembership, role, memberName, myMemberId, workspaceOwnerId,
     joinWorkspace, listMembers, removeMember, workspaces, activeWorkspace, switchWorkspace, isAdmin, adminListAccounts, adminSetPassword,
