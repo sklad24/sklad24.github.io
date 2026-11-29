@@ -350,7 +350,7 @@ function bulkEnd(){ bulkWrite = Math.max(0, bulkWrite - 1); }
 function scheduleAutoSync(){
   if(bulkWrite > 0 || !window.Sync || !Sync.isConfigured()) return;
   clearTimeout(autoSyncTimer);
-  autoSyncTimer = setTimeout(()=>{ if(bulkWrite === 0 && Sync.ready()) Sync.syncNow('изменение'); }, 1500);
+  autoSyncTimer = setTimeout(()=>{ if(bulkWrite === 0 && Sync.ready()) Sync.syncNow('изменение'); }, 350);
 }
 /* Номер версии данных: растёт при любой записи в товары или историю.
    По нему кэшируются тяжёлые пересчёты (возвраты, прогноз), чтобы поиск
