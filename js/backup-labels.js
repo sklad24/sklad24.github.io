@@ -30,7 +30,7 @@ function openBarcodeSheet(list){
     const val = String(p.barcode || '').trim() || String(p.sku);
     return `<div class="lbl">
       <div class="nm">${escapeHtml(p.name)}</div>
-      <div class="qr" data-val="${escapeAttr(val)}"></div>
+      <div class="qr" data-val="${escapeHtml(val)}"></div>
       <div class="cd">${escapeHtml(val)}${p.price ? ' · ' + Math.round(p.price) + ' ₽' : ''}</div>
     </div>`;
   }).join('');
@@ -270,7 +270,14 @@ function downloadFile(filename, content, mime){
   URL.revokeObjectURL(url);
 }
 function escapeHtml(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function escapeAttr(s){ return String(s??'').replace(/'/g,"\\'"); }
+/* Для строки внутри onclick="f('…')": сначала экранируем для JS, потом для HTML.
+   Раньше двойная кавычка в артикуле выходила из атрибута, и через неё можно
+   было подставить свой код. */
+function escapeAttr(s){
+  return escapeHtml(String(s??'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029'));
+}
+/* Фото показываем, только если это действительно картинка. */
+function safePhoto(v){ return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(v||'')) ? v : ''; }
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{
