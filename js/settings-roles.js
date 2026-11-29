@@ -90,7 +90,7 @@ async function applyRoleUI(){
   renderWsSwitch();
   // «Баланс» и начисления — только в складах из fullWorkspaces
   // без входа (только это устройство) признак не трогаем — помним прежний
-  try{ const ws = await Sync.workspaceOwnerId(); if(ws) setFullWorkspace((window.SYNC_CONFIG && SYNC_CONFIG.fullWorkspaces || []).includes(ws) || Sync.slotIsFull()); }catch(e){}
+  try{ const ws = await Sync.workspaceOwnerId(); if(ws) setFullWorkspace((window.SYNC_CONFIG && SYNC_CONFIG.fullWorkspaces || []).includes(ws) || Sync.slotIsFull() || await Sync.accountIsFull()); }catch(e){}
   // служебные кнопки — только хозяину сервиса (и только в своём складе)
   const admin = !emp && window.Sync && Sync.isAdmin ? await Sync.isAdmin() : false;
   document.body.classList.toggle('is-admin', admin);
@@ -326,15 +326,42 @@ function pickSlot(id){
   toast('Открываю склад…');
   Sync.switchSlot(id);
 }
-function addSlot(){ Sync.beginAddSlot(); }
-/* «⋯» → «Выбрать склад»: второе окно поверх с перечнем складов на этом устройстве. */
-function openWarehousePicker(){
+async function addSlot(){
+  if(!(window.Sync && Sync.multiWarehouse())){ Sync.beginAddSlot(); return; }
+  const name = prompt('Название нового склада:', 'Склад ' + (warehouseList().length + 1));
+  if(name === null) return;
+  toast('Создаю склад…');
+  const r = await Sync.createWarehouse(name.trim());
+  if(!r.ok){ toast('Не вышло: ' + r.error); return; }
+  Sync.switchWorkspace(r.id);
+}
+/* Склады, между которыми можно переключаться: с сервера (один аккаунт) или,
+   по-старому, входы, сохранённые на этом устройстве. */
+function warehouseList(){
+  if(window.Sync && Sync.multiWarehouse()) return Sync.workspaces().map(w=> ({id: w.id, name: w.name, owner: w.role === 'owner'}));
+  return Sync.slots().map((s, i)=> ({id: s.id, name: 'Склад ' + (i + 1), owner: true}));
+}
+function warehouseActive(){ return Sync.multiWarehouse() ? (Sync.activeWorkspace() || 'own') : Sync.activeSlotId(); }
+function pickWarehouse(id){
+  if(!Sync.multiWarehouse()) return pickSlot(id);
+  closeWarehousePicker();
+  if(id === warehouseActive()) return;
+  toast('Открываю склад…');
+  Sync.switchWorkspace(id);
+}
+/* «⋯» → «Выбрать склад»: второе окно поверх с перечнем складов. Список сразу
+   обновляем с сервера: склад могли создать на другом устройстве. */
+async function openWarehousePicker(){
   if(!window.Sync || !Sync.slots) return;
-  const active = Sync.activeSlotId();
-  document.getElementById('warehouseSheetList').innerHTML = Sync.slots().map((s, i)=> {
+  renderWarehousePicker();
+  if(Sync.multiWarehouse()){ await Sync.resolveMembership(); renderWarehousePicker(); }
+}
+function renderWarehousePicker(){
+  const active = warehouseActive();
+  document.getElementById('warehouseSheetList').innerHTML = warehouseList().map(s=> {
     const on = s.id === active;
-    return `<button type="button" class="sheet-row${on ? ' on' : ''}" onclick="pickSlot('${escapeAttr(s.id)}')">
-      <span class="sheet-ico"><svg class="icon"><use href="#i-box"/></svg></span>Склад ${i + 1}
+    return `<button type="button" class="sheet-row${on ? ' on' : ''}" onclick="pickWarehouse('${escapeAttr(s.id)}')">
+      <span class="sheet-ico"><svg class="icon"><use href="#i-box"/></svg></span>${escapeHtml(s.name)}
       <span class="sheet-chev">${on ? '✓' : '›'}</span>
     </button>`;
   }).join('');
@@ -378,11 +405,11 @@ const TRANSFER_KEY = 'sklad-transfers', TRANSFER_DONE_KEY = 'sklad-transfers-don
 function readTransferKey(k){
   try{ const v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : []; }catch(e){ return []; }
 }
-function slotNumber(id){ return Sync.slots().findIndex(s=> s.id === id) + 1; }
+function warehouseName(id){ const w = warehouseList().find(x=> x.id === id); return w ? w.name : 'другой склад'; }
 function openTransferAll(){
   if(isEmployee()) return;
-  const others = Sync.slots().filter(s=> s.id !== Sync.activeSlotId());
-  if(!others.length){ toast('Сначала добавьте второй склад: «+ Склад» наверху'); return; }
+  const others = warehouseList().filter(w=> w.owner && w.id !== warehouseActive());
+  if(!others.length){ toast('Сначала добавьте второй склад: «⋯» → «Добавить склад»'); return; }
   transferAllTo(others[0].id);
 }
 async function transferAllTo(targetId){
@@ -395,22 +422,22 @@ async function transferAllTo(targetId){
     qty: Math.max(0, Number(p.totalStock) || 0)
   }));
   const pieces = items.reduce((s, it)=> s + it.qty, 0);
-  const target = slotNumber(targetId);
-  if(!confirm('Скопировать товар на Склад ' + target + '?\n\n'
+  const target = warehouseName(targetId);
+  if(!confirm('Скопировать товар на «' + target + '»?\n\n'
             + 'Товаров: ' + products.length + ', штук: ' + pieces + '.\n'
             + 'Штуки появятся на том складе в том же количестве. Здесь они остаются — ничего не списывается. Продажи, комиссия и выплаты не меняются.')) return;
 
   const id = newUid();
   const queue = readTransferKey(TRANSFER_KEY);
-  queue.push({id, to: targetId, from: Sync.activeSlotId(), created: Date.now(), items});
+  queue.push({id, to: targetId, from: warehouseActive(), created: Date.now(), items});
   try{ localStorage.setItem(TRANSFER_KEY, JSON.stringify(queue)); }catch(e){}
   if(window.Sync && Sync.syncNow) Sync.syncNow('перенос на другой склад');
-  toast('Товар скопирован. Откройте Склад ' + target + ' — штуки появятся там');
+  toast('Товар скопирован. Откройте «' + target + '», штуки появятся там');
   await renderStock();
 }
 /* Приходуем переносы, пришедшие на этот склад (один раз на перенос). */
 async function applyIncomingTransfers(){
-  const cur = Sync.activeSlotId();
+  const cur = warehouseActive();
   const doneList = readTransferKey(TRANSFER_DONE_KEY);
   const done = new Set(doneList);
   const mine = readTransferKey(TRANSFER_KEY).filter(t=> t.to === cur && !done.has(t.id + '@' + cur));
@@ -450,7 +477,7 @@ function openWsSwitcher(){
     const on = w.id === active;
     return `<button type="button" class="ws-item${on ? ' on' : ''}" onclick="pickWorkspace('${escapeAttr(w.id)}')">
       <span class="ws-dot"></span>
-      <span class="ws-name">${escapeHtml(w.name)}<small>${w.id === 'own' ? 'владелец' : 'партнёр'}</small></span>
+      <span class="ws-name">${escapeHtml(w.name)}<small>${w.id === 'own' || (w.role === 'owner') ? 'владелец' : 'партнёр'}</small></span>
       ${on ? '<svg class="icon"><use href="#i-check"/></svg>' : ''}
     </button>`;
   }).join('') || '<div class="t-small">Пока нет ни одного склада.</div>';
