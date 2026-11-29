@@ -679,14 +679,14 @@ function cancelPrihodConfirm(){
   document.getElementById('prihodConfirm').style.display = 'none';
   focusForScanner(document.getElementById('scanInput'));
 }
-async function confirmPrihodScan(){
+async function confirmPrihodScan(silent){
   if(!pendingPrihod) return;
   scanTyped = '';
   const qty = Math.max(1, Math.round(Number(document.getElementById('prihodQtyInput').value)||1));
   const item = pendingPrihod;
   pendingPrihod = null;
   document.getElementById('prihodConfirm').style.display = 'none';
-  await applyStockOperation(item.product, item.barcode, qty);
+  await applyStockOperation(item.product, item.barcode, qty, {silent: silent === true});
   focusForScanner(document.getElementById('scanInput'));
 }
 
@@ -705,7 +705,15 @@ async function openQuickRashod(sku){
   qtyReplaceNext = true;
   document.getElementById('qrDate').value = '';
   document.getElementById('qrSingleOrder').checked = false;
+  document.getElementById('qrDisc').value = '';
+  updateQuickRashodSum();
   document.getElementById('quickRashodModalBg').classList.add('show');
+}
+/* Под скидкой показываем, по какой цене уйдёт товар */
+function quickRashodDiscount(){ return Math.min(99, Math.max(0, Number(String(document.getElementById('qrDisc').value).replace(',', '.')) || 0)); }
+function updateQuickRashodSum(){
+  const d = quickRashodDiscount(), el = document.getElementById('qrDiscSum');
+  el.textContent = d && pendingQuickRashod ? 'Цена со скидкой: ' + fmtNum(discountedPrice(pendingQuickRashod.price, d)) + ' ₽ за шт' : '';
 }
 function adjustQuickRashodQty(delta){
   const input = document.getElementById('qrQtyInput');
@@ -720,14 +728,14 @@ async function confirmQuickRashod(){
   if(!pendingQuickRashod) return;
   const p = pendingQuickRashod;
   const qty = Math.max(1, Math.round(Number(document.getElementById('qrQtyInput').value)||1));
-  const singleOrder = document.getElementById('qrSingleOrder').checked;
+  const singleOrder = document.getElementById('qrSingleOrder').checked, discount = quickRashodDiscount();
   closeQuickRashod();
   const barcode = p.barcode || p.sku;
   /* applyStockOperation берёт направление из currentMode — подменяем его
      на время одного вызова, чтобы не трогать режим на вкладке «Панель». */
   const savedMode = currentMode;
   currentMode = 'Расход';
-  const ok = await applyStockOperation(p, barcode, qty, {singleOrder, at: backdatedAt('qrDate')});
+  const ok = await applyStockOperation(p, barcode, qty, {singleOrder, at: backdatedAt('qrDate'), discount});
   currentMode = savedMode;
   if(ok) toast(p.name + ' — расход −' + qty + ' шт');
 }
@@ -836,19 +844,26 @@ async function openMultiOrder(){
   document.getElementById('multiOrderList').innerHTML = list.map((p, i)=>`
     <div class="row-item">
       <div class="rmain"><div class="rname">${escapeHtml(p.name)}</div><div class="rmeta">${Math.round(p.price || 0)} ₽ за шт · на складе ${p.totalStock || 0} шт</div></div>
-      <div class="rside"><input type="number" inputmode="numeric" min="0" value="1" id="moQty${i}" oninput="updateMultiOrderTotal()" aria-label="Сколько штук" style="width:70px;"></div>
+      <div class="mo-fields"><label><span>шт</span><input type="number" inputmode="numeric" min="0" value="1" id="moQty${i}" oninput="updateMultiOrderTotal()"></label>
+        <label><span>скидка %</span><input type="number" inputmode="decimal" min="0" max="99" placeholder="0" id="moDisc${i}" oninput="updateMultiOrderTotal()"></label></div>
     </div>`).join('');
+  document.getElementById('moDiscAll').value = '';
   updateMultiOrderTotal();
   document.getElementById('multiOrderModalBg').classList.add('show');
 }
 function multiOrderLines(){
-  return multiOrderItems.map((p, i)=>({p, qty: Math.max(0, Math.round(Number(document.getElementById('moQty' + i).value) || 0))}))
-    .filter(x=> x.qty > 0);
+  const pct = id=> Math.min(99, Math.max(0, Number(String(document.getElementById(id).value).replace(',', '.')) || 0));
+  const all = pct('moDiscAll');
+  /* скидка товара и скидка на весь заказ складываются */
+  return multiOrderItems.map((p, i)=>({p, qty: Math.max(0, Math.round(Number(document.getElementById('moQty' + i).value) || 0)), discount: Math.min(99, pct('moDisc' + i) + all)}))
+    .filter(x=> x.qty > 0)
+    .map(x=> Object.assign(x, {sum: discountedPrice(x.p.price, x.discount) * x.qty}));
 }
 function updateMultiOrderTotal(){
-  const total = multiOrderLines().reduce((s, x)=> s + (Number(x.p.price) || 0) * x.qty, 0);
-  const count = multiOrderLines().reduce((s, x)=> s + x.qty, 0);
-  document.getElementById('multiOrderTotal').textContent = 'Заказ: ' + count + ' шт на ' + Math.round(total) + ' ₽';
+  const lines = multiOrderLines();
+  const full = lines.reduce((s, x)=> s + (Number(x.p.price) || 0) * x.qty, 0), total = lines.reduce((s, x)=> s + x.sum, 0);
+  const count = lines.reduce((s, x)=> s + x.qty, 0), off = Math.round(full) - Math.round(total);
+  document.getElementById('multiOrderTotal').innerHTML = 'Заказ: ' + count + ' шт на <b>' + fmtNum(Math.round(total)) + ' ₽</b>' + (off > 0 ? ', скидка ' + fmtNum(off) + ' ₽' : '');
 }
 function closeMultiOrder(){
   document.getElementById('multiOrderModalBg').classList.remove('show');
@@ -856,13 +871,13 @@ function closeMultiOrder(){
 async function confirmMultiOrder(){
   const lines = multiOrderLines();
   if(!lines.length){ toast('Укажите, сколько штук каждого товара'); return; }
-  const groupAmount = lines.reduce((s, x)=> s + (Number(x.p.price) || 0) * x.qty, 0);
+  const groupAmount = lines.reduce((s, x)=> s + x.sum, 0);
   closeMultiOrder();
   const savedMode = currentMode;
   currentMode = 'Расход';
   let done = 0;
   for(const x of lines){
-    const ok = await applyStockOperation(x.p, x.p.barcode || x.p.sku, x.qty, {singleOrder: true, groupAmount});
+    const ok = await applyStockOperation(x.p, x.p.barcode || x.p.sku, x.qty, {singleOrder: true, groupAmount, discount: x.discount});
     if(ok) done++;
   }
   currentMode = savedMode;
