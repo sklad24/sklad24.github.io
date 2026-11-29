@@ -258,10 +258,10 @@ async function renderStock(){
       /* Кабинет сотрудника: только просмотр. Видно название, остаток и
          цену продажи; себестоимость, поставщик и правка скрыты. */
       return `<div class="row-item">
-        <span class="thumb">${p.photo ? `<img src="${p.photo}" alt="">` : '<svg class="icon"><use href="#i-box"/></svg>'}</span>
+        <span class="thumb">${safePhoto(p.photo) ? `<img src="${safePhoto(p.photo)}" alt="">` : '<svg class="icon"><use href="#i-box"/></svg>'}</span>
         <div class="rmain">
           <div class="rname">${escapeHtml(p.name)}</div>
-          <div class="rmeta">${escapeHtml(p.sku)}${p.barcode?' · '+escapeHtml(p.barcode):''}</div>
+          <div class="rmeta">${escapeHtml(p.sku)}</div>
         </div>
         <div class="rside">
           ${qtyHtml}
@@ -271,20 +271,20 @@ async function renderStock(){
     }
     /* Строка склада: фото и название сверху, внизу три кнопки — приход, расход и правка.
        Свайп по строке тоже работает (см. bindStockSwipe). */
-    return `<div class="swipe" data-sku="${escapeAttr(p.sku)}">
+    return `<div class="swipe" data-sku="${escapeHtml(p.sku)}">
       <div class="swipe-bg l"><svg class="icon"><use href="#i-in"/></svg>Приход</div>
       <div class="swipe-bg r">Расход<svg class="icon"><use href="#i-out"/></svg></div>
       <div class="row-item swipe-fg stock-card">
         <div class="sc-top">
           <div class="sc-photo">
-            <span class="thumb">${p.photo ? `<img src="${p.photo}" alt="">` : '<svg class="icon"><use href="#i-box"/></svg>'}</span>
-            <input type="checkbox" class="inv-chk" aria-label="Выбрать для накладной" data-sku="${escapeAttr(p.sku)}" ${invoiceSelection.has(p.sku)?'checked':''} onchange="toggleInvoiceSelection('${escapeAttr(p.sku)}', this.checked)">
+            <span class="thumb">${safePhoto(p.photo) ? `<img src="${safePhoto(p.photo)}" alt="">` : '<svg class="icon"><use href="#i-box"/></svg>'}</span>
+            <input type="checkbox" class="inv-chk" aria-label="Выбрать для накладной" data-sku="${escapeHtml(p.sku)}" ${invoiceSelection.has(p.sku)?'checked':''} onchange="toggleInvoiceSelection('${escapeAttr(p.sku)}', this.checked)">
           </div>
           <div class="sc-info">
             <div class="sc-head">
               <div class="sc-title">
                 <div class="rname">${escapeHtml(p.name)}</div>
-                <div class="rmeta">${escapeHtml(p.sku)} · ${p.barcode?escapeHtml(p.barcode):'без штрихкода'}${p.supplier?' · '+escapeHtml(p.supplier):''}</div>
+                <div class="rmeta">${escapeHtml(p.sku)}</div>
                 ${fcHint}
               </div>
               <div class="sc-qty-box">${bigQty}</div>
@@ -412,7 +412,7 @@ async function editProduct(sku){
   document.getElementById('pmDeliveryDiscount').value=p.deliveryDiscount||0;
   document.getElementById('pmStock').value=p.totalStock||0;
   document.getElementById('pmStock').dataset.shown = String(p.totalStock||0);
-  pmPhotoData = p.photo || ''; pmPhotoTouched = false; pmPhotoShow();
+  pmPhotoData = safePhoto(p.photo); pmPhotoTouched = false; pmPhotoShow();
   clearFormErrors();
   document.getElementById('productModalBg').classList.add('show');
 }
@@ -807,10 +807,10 @@ async function renderHistory(){
       cls = d < 0 ? 'neg' : 'pos';
     }
     const skuLine = `<div class="rmeta" style="font-family:var(--font-mono);color:var(--text-secondary);">${escapeHtml(h.sku || '—')}</div>`;
-    const dtLine  = `<div class="rmeta">${h.date} · ${h.time} · ${h.type}</div>`;
+    const dtLine  = `<div class="rmeta">${escapeHtml(h.date)} · ${escapeHtml(h.time)} · ${escapeHtml(h.type)}</div>`;
     /* У продажи — за сколько продали одну штуку (цена из снимка операции). */
     const sellPrice = (h.type === 'Расход' && h.snap && h.snap.price)
-      ? `<span class="t-caption" style="color:var(--text-tertiary);white-space:nowrap;">${Math.round(Number(h.snap.price))} ₽</span>` : '';
+      ? `<span class="t-caption" style="color:var(--text-tertiary);white-space:nowrap;">${Math.round(Number(h.snap.price))} ₽${h.snap.discountPercent ? ' · −' + String(h.snap.discountPercent).replace('.', ',') + '%' : ''}</span>` : '';
     let sellProfit = '';
     if(h.type === 'Расход' && !emp){
       const e = opEconomics(h, profitSkus[h.sku]);
