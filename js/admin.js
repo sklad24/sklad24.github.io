@@ -54,7 +54,7 @@ function renderAdminUsers(){
     .filter(x=> admFilter === 'all' || (!x.u.is_partner && x.s.k === admFilter));
   document.getElementById('admList').innerHTML = list.map(({u, i, s})=> `
     <button type="button" class="adm-row" onclick="openAdminUser(${i})">
-      <span class="adm-main"><b>${escapeHtml(admLogin(u.email))}</b>
+      <span class="adm-main"><b>${escapeHtml(admLogin(u.email))}${u.extra ? ' · ' + escapeHtml(u.title || 'ещё склад') : ''}</b>
         <span>${u.is_partner ? 'Партнёр' : `${fmtNum(u.products)} товаров · за 30 дней ${fmtNum(u.sold30)} шт, ${admRub(u.revenue30)}`}</span>
         <span>${u.is_partner ? '' : `<em class="adm-st ${s.c}">${s.t}</em> · `}${admAgo(u.last_sync)}</span></span>
       <span class="sheet-chev">›</span>
@@ -87,7 +87,7 @@ function renderAdminUser(){
   } else if(admTab === 'ops'){
     body = d.ops.map(o=> row(escapeHtml(o.name || o.sku), escapeHtml(o.type) + ' · ' + admWhen(o.ts), `<b>${o.delta > 0 ? '+' : ''}${fmtNum(o.delta)} шт</b>`)).join('') || emptyLine('i-alert', 'Операций нет');
   } else if(admTab === 'deleted'){
-    const back = (kind, key)=> `<button class="btn ghost sm" style="width:auto;" data-kind="${kind}" data-key="${escapeAttr(key)}" onclick="adminRestoreRow(this)">Вернуть</button>`;
+    const back = (kind, key)=> `<button class="btn ghost sm" style="width:auto;" data-kind="${kind}" data-key="${escapeHtml(key)}" onclick="adminRestoreRow(this)">Вернуть</button>`;
     const dp = d.products.filter(p=> p.deleted_at);
     body = (dp.length ? '<div class="t-eyebrow ch-group">Товары</div>' + dp.map(p=> row(escapeHtml(p.name), escapeHtml(p.sku) + ' · удалён ' + admWhen(p.deleted_at), back('product', p.sku))).join('') : '')
       + (d.deleted_ops.length ? '<div class="t-eyebrow ch-group">Операции</div>' + d.deleted_ops.map(o=> row(escapeHtml(o.name || o.sku), `${escapeHtml(o.type)} ${o.delta > 0 ? '+' : ''}${fmtNum(o.delta)} шт · удалена ${admWhen(o.deleted_at)}`, back('operation', o.uid))).join('') : '')
@@ -138,6 +138,6 @@ async function adminTempPassword(){
   const p = prompt('Новый временный пароль для «' + admLogin(admUser.row.email) + '» (не короче 6 символов). Его старые входы завершатся:');
   if(p === null) return;
   if(p.trim().length < 6){ toast('Пароль — не короче 6 символов'); return; }
-  const r = await Sync.adminSetPassword(admUser.row.id, p.trim());
+  const r = await Sync.adminSetPassword(admUser.row.account_id || admUser.row.id, p.trim());
   toast(r.ok ? 'Пароль изменён. Передайте его человеку' : 'Не вышло: ' + r.error);
 }
