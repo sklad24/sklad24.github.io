@@ -3,17 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>Склад</title>
+<title>ИзиСклад</title>
 <!-- тёмный, как заставка: системный экран запуска рисуется этим цветом,
      и светлый фон бросался в глаза перед появлением заставки -->
 <meta name="theme-color" content="#05070F">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Склад">
+<meta name="apple-mobile-web-app-title" content="ИзиСклад">
+<script>/* тема до первой отрисовки, чтобы экран не мигал */try{var skT=localStorage.getItem('sklad-theme');document.documentElement.dataset.theme=skT==='dark'||(skT==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}catch(e){document.documentElement.dataset.theme='light';}</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=136">
+<link rel="stylesheet" href="css/app.css?v=137">
 </head>
 <body>
 
@@ -67,6 +68,7 @@
 
   <div class="sticky-chrome">
     <header class="top">
+      <div class="hcap" id="hcap" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-label="Профиль и настройки">
       <div class="brand" id="brandBtn">
         <div class="mark"><img id="headerLogoImg" src="icon-192.png" alt="Логотип" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"></div>
         <div class="name">
@@ -75,7 +77,9 @@
           <div class="sub" id="syncSub"><span class="sync-dot"></span><span id="syncLine">На устройстве</span><span class="sub-sep">·</span><span id="productCountPill">0 товаров</span></div>
         </div>
       </div>
-      <button class="icon-btn-lg head-btn" onclick="openSettingsSheet()" aria-label="Настройки"><svg class="icon"><use href="#i-gear"/></svg></button>
+      <span class="hcap-chev" aria-hidden="true"></span>
+      <span class="hcap-av" id="hcapAv" aria-hidden="true">С</span>
+      </div>
     </header>
   </div>
 
@@ -410,7 +414,6 @@
         <button type="button" data-g="account" class="active" onclick="setSettingsGroup('account')">Аккаунт</button>
         <button type="button" data-g="store" onclick="setSettingsGroup('store')">Склад</button>
         <button type="button" data-g="partners" onclick="setSettingsGroup('partners')">Партнёры</button>
-        <button type="button" data-g="backup" onclick="setSettingsGroup('backup')">Копии</button>
       </nav>
 
       <div data-group="account" class="card" data-emp="1">
@@ -497,7 +500,42 @@
         <div id="membersList"></div>
       </div>
 
-      <div data-group="backup" class="card admin-only" id="backupCard">
+      <div data-group="partners" class="card admin-only" id="accountsCard">
+        <div class="card-head">
+          <span class="t-eyebrow">Аккаунты клиентов</span>
+          <button class="btn ghost sm" style="width:auto;" onclick="renderAccountsCard()"><svg class="icon"><use href="#i-download"/></svg>Обновить</button>
+        </div>
+        <div class="t-caption" style="margin:-4px 0 var(--sp-2);color:var(--text-tertiary);">Все, кто зарегистрировался. Забыл пароль — задайте временный («Пароль»), человек войдёт с ним и сменит его в своих «Настройках». Его старые входы при этом завершатся.</div>
+        <div id="accountsList"><div class="t-small">Откройте «Обновить», чтобы загрузить список.</div></div>
+      </div>
+
+    </section>
+
+    <!-- ПАНЕЛЬ УПРАВЛЕНИЯ: только главный аккаунт -->
+    <section id="sec-admin">
+      <div class="page-head"><div class="page-head-row"><h2>Панель управления</h2></div></div>
+      <div class="card admin-only" id="adminUsersCard" hidden>
+        <div class="adm-sum" id="admSum"></div>
+        <input type="text" id="admSearch" placeholder="Поиск по почте" oninput="renderAdminUsers()" autocapitalize="none" spellcheck="false">
+        <div class="period-seg adm-seg" id="admSeg">
+          <button class="active" data-f="all" onclick="setAdminFilter('all')">Все</button>
+          <button data-f="active" onclick="setAdminFilter('active')">Активные</button>
+          <button data-f="trial" onclick="setAdminFilter('trial')">Пробные</button>
+          <button data-f="over" onclick="setAdminFilter('over')">Истекли</button>
+        </div>
+        <div id="admList"></div>
+      </div>
+      <div class="adm-own-title admin-only">Мой склад: копии</div>
+      <div class="card admin-only" id="snapshotsCard">
+        <div class="card-head">
+          <span class="t-eyebrow">Копии на сервере</span>
+          <button class="btn ghost sm" style="width:auto;" onclick="snapshotNow()"><svg class="icon"><use href="#i-plus"/></svg>Сделать сейчас</button>
+        </div>
+        <div class="t-caption" style="margin:-4px 0 var(--sp-2);color:var(--text-tertiary);">Сервер сам сохраняет все данные склада каждую ночь и хранит 30 дней. «Откатить» вернёт товары, историю и начисления на всех телефонах к моменту копии — работает на главном устройстве. Перед откатом нынешнее состояние тоже сохраняется, так что откат можно отменить.</div>
+        <div id="snapshotsList"></div>
+        <div class="alert" id="storageStatus"></div>
+      </div>
+      <div class="card admin-only" id="backupCard">
         <div class="card-head"><span class="t-eyebrow">Резервная копия</span></div>
         <div class="btn-row">
           <button class="btn ghost" onclick="exportBackup()"><svg class="icon"><use href="#i-download"/></svg>Экспорт</button>
@@ -513,24 +551,6 @@
         <div class="t-caption full-only" id="masterPublishCap" style="margin:6px 0 0;color:var(--text-tertiary);display:none;">Сервер станет точной копией этого телефона (лишнее на сервере удалится), а остальные телефоны при следующей связи сотрут свои данные и скачают эти. Вызывается сама после импорта файла.</div>
       </div>
 
-      <div data-group="partners" class="card admin-only" id="accountsCard">
-        <div class="card-head">
-          <span class="t-eyebrow">Аккаунты клиентов</span>
-          <button class="btn ghost sm" style="width:auto;" onclick="renderAccountsCard()"><svg class="icon"><use href="#i-download"/></svg>Обновить</button>
-        </div>
-        <div class="t-caption" style="margin:-4px 0 var(--sp-2);color:var(--text-tertiary);">Все, кто зарегистрировался. Забыл пароль — задайте временный («Пароль»), человек войдёт с ним и сменит его в своих «Настройках». Его старые входы при этом завершатся.</div>
-        <div id="accountsList"><div class="t-small">Откройте «Обновить», чтобы загрузить список.</div></div>
-      </div>
-
-      <div data-group="backup" class="card admin-only" id="snapshotsCard">
-        <div class="card-head">
-          <span class="t-eyebrow">Копии на сервере</span>
-          <button class="btn ghost sm" style="width:auto;" onclick="snapshotNow()"><svg class="icon"><use href="#i-plus"/></svg>Сделать сейчас</button>
-        </div>
-        <div class="t-caption" style="margin:-4px 0 var(--sp-2);color:var(--text-tertiary);">Сервер сам сохраняет все данные склада каждую ночь и хранит 30 дней. «Откатить» вернёт товары, историю и начисления на всех телефонах к моменту копии — работает на главном устройстве. Перед откатом нынешнее состояние тоже сохраняется, так что откат можно отменить.</div>
-        <div id="snapshotsList"></div>
-        <div class="alert" id="storageStatus"></div>
-      </div>
     </section>
 
     <!-- РАСХОДЫ / ПРИБЫЛЬ -->
@@ -826,14 +846,19 @@
       <label for="loginInput" id="loginLabel">E-mail или логин</label>
       <input type="text" id="loginInput" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="например, sklad">
     </div>
-    <div class="auth-field">
-      <label for="pinInput">Пароль</label>
+    <!-- Код из письма: регистрация и забытый пароль -->
+    <div class="auth-field" id="mailCodeField" hidden>
+      <label for="mailCodeInput">Код из письма</label>
+      <input type="text" id="mailCodeInput" class="mail-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 цифр" oninput="this.value=this.value.replace(/\D/g,'')">
+    </div>
+    <div class="auth-field" id="passField">
+      <label for="pinInput" id="passLabel">Пароль</label>
       <div class="auth-pass">
         <input type="password" id="pinInput" autocomplete="current-password" placeholder="не короче 6 символов">
         <button type="button" class="auth-eye" id="pinEye" onclick="togglePassVisible()" aria-label="Показать пароль"><svg class="icon"><use href="#i-eye"/></svg></button>
       </div>
-      <div class="field-error" id="pinError"></div>
     </div>
+    <div class="field-error" id="pinError"></div>
 
     <!-- Поле партнёра: код приглашения от владельца -->
     <div id="empFields" hidden>
@@ -843,15 +868,18 @@
       </div>
     </div>
 
+    <!-- Согласия при регистрации: две отдельные галочки, заранее не отмечены -->
+    <div class="auth-consent" id="authConsent" hidden>
+      <label><input type="checkbox" id="agreeTerms"><span>Принимаю <a href="https://izisklad.ru/docs/terms.html" target="_blank" rel="noopener">пользовательское соглашение</a> и <a href="https://izisklad.ru/docs/privacy.html" target="_blank" rel="noopener">политику конфиденциальности</a></span></label>
+      <label><input type="checkbox" id="agreeData"><span>Даю <a href="https://izisklad.ru/docs/consent.html" target="_blank" rel="noopener">согласие на обработку персональных данных</a></span></label>
+    </div>
+
     <button class="btn primary auth-submit" id="pinSubmit" onclick="submitPin()"><svg class="icon"><use href="#i-check"/></svg><span id="pinSubmitText">Войти</span></button>
-    <button type="button" class="auth-skip auth-strong" id="regToggleBtn" onclick="openPinModal('register')">Создать новый склад</button>
+    <button type="button" class="auth-resend" id="resendBtn" onclick="resendMailCode()" hidden>Отправить код ещё раз</button>
     <button type="button" class="auth-skip" id="forgotBtn" onclick="showForgotHint()">Забыли пароль?</button>
+    <button type="button" class="auth-skip auth-strong" id="regToggleBtn" onclick="openPinModal('register')">Создать новый склад</button>
     <div class="auth-forgot" id="forgotHint" hidden>Пароль восстанавливает администратор сервиса. Напишите тому, кто дал вам ссылку на приложение, — он задаст временный пароль. Войдите с ним и смените пароль в «Настройках».</div>
-    <button type="button" class="auth-skip" id="empToggleBtn" onclick="toggleEmployeeLogin()">Войти как партнёр</button>
-    <button type="button" class="auth-skip" id="skipPinBtn" onclick="skipPin()">Работать без синхронизации</button>
-    <!-- До входа в настройки не попасть, а клавиатура нужна уже здесь -->
-    <button type="button" class="auth-skip" id="authKbBtn" onclick="cycleSkbMode()">Клавиатура: сама</button>
-    <div class="auth-note" id="authNote">Впервые здесь? «Создать новый склад» — у вас будет свой отдельный склад, его никто другой не увидит.</div>
+    <button type="button" class="auth-skip" id="empToggleBtn" onclick="toggleEmployeeLogin()">Есть код приглашения от владельца</button>
   </div>
 </div>
 
@@ -869,17 +897,24 @@
   <div id="warehouseSheetList"></div>
 </div>
 
-<!-- Шторка настроек: та же, что у «⋯» на складе — выбираем раздел -->
-<div class="sheet-scrim" id="settingsSheetBg" onclick="closeSettingsSheet()"></div>
-<div class="top-sheet" id="settingsSheet" role="dialog" aria-label="Настройки">
-  <div class="sheet-grip" aria-hidden="true"></div>
-  <button type="button" class="sheet-row" onclick="openSettingsAt('account')"><span class="sheet-ico"><svg class="icon"><use href="#i-gear"/></svg></span>Аккаунт и синхронизация<span class="sheet-chev">›</span></button>
-  <button type="button" class="sheet-row" onclick="openSettingsAt('store')"><span class="sheet-ico"><svg class="icon"><use href="#i-box"/></svg></span>Склад: логотип, параметры, звуки<span class="sheet-chev">›</span></button>
-  <button type="button" class="sheet-row full-only" onclick="openSettingsAt('partners')"><span class="sheet-ico"><svg class="icon"><use href="#i-swap"/></svg></span>Партнёры и аккаунты<span class="sheet-chev">›</span></button>
-  <button type="button" class="sheet-row admin-only" onclick="openSettingsAt('backup')"><span class="sheet-ico"><svg class="icon"><use href="#i-download"/></svg></span>Копии и данные<span class="sheet-chev">›</span></button>
+<!-- Шторка профиля: нажать на капсулу сверху или потянуть её вниз (js/profile-sheet.js) -->
+<div class="prof-sheet" id="profSheet">
+  <div class="ps-panel" role="dialog" aria-label="Профиль">
+    <div id="profBody"></div>
+    <button type="button" class="ps-grab" aria-label="Закрыть"></button>
+  </div>
 </div>
 
 <!-- Мультизаказ: выбранные галочками товары проходят одним заказом -->
+<!-- Панель управления: один склад -->
+<div class="modal-bg" id="adminUserModalBg" data-close="closeAdminUser">
+  <div class="modal adm-modal">
+    <div class="modal-grip"></div>
+    <button type="button" class="adm-back" onclick="closeAdminUser()"><svg class="icon"><use href="#i-arrow-left"/></svg>Назад</button>
+    <div id="adminUserBody"></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="multiOrderModalBg" data-close="closeMultiOrder">
   <div class="modal">
     <div class="modal-grip"></div>
@@ -1075,20 +1110,22 @@
 <script src="vendor/zxing.min.js"></script>
 <script src="vendor/qrcode.min.js"></script>
 <script src="vendor/supabase.min.js"></script>
-<script src="sync-config.js?v=136"></script>
-<script src="js/db.js?v=136"></script>
-<script src="js/sync-ui.js?v=136"></script>
-<script src="js/input.js?v=136"></script>
-<script src="js/returns-scan.js?v=136"></script>
-<script src="js/sounds.js?v=136"></script>
-<script src="js/stock-history.js?v=136"></script>
-<script src="js/xlsx-writer.js?v=136"></script>
-<script src="js/finance.js?v=136"></script>
-<script src="js/balance.js?v=136"></script>
-<script src="js/analytics.js?v=136"></script>
-<script src="js/settings-roles.js?v=136"></script>
-<script src="js/backup-labels.js?v=136"></script>
+<script src="sync-config.js?v=137"></script>
+<script src="js/db.js?v=137"></script>
+<script src="js/sync-ui.js?v=137"></script>
+<script src="js/input.js?v=137"></script>
+<script src="js/returns-scan.js?v=137"></script>
+<script src="js/sounds.js?v=137"></script>
+<script src="js/stock-history.js?v=137"></script>
+<script src="js/xlsx-writer.js?v=137"></script>
+<script src="js/finance.js?v=137"></script>
+<script src="js/balance.js?v=137"></script>
+<script src="js/admin.js?v=137"></script>
+<script src="js/analytics.js?v=137"></script>
+<script src="js/settings-roles.js?v=137"></script>
+<script src="js/profile-sheet.js?v=137"></script>
+<script src="js/backup-labels.js?v=137"></script>
 <!-- после основного кода: синхронизация опирается на его функции -->
-<script src="sync.js?v=136"></script>
+<script src="sync.js?v=137"></script>
 </body>
 </html>
