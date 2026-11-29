@@ -216,7 +216,7 @@ function renderBalanceByTier(d){
   if(!tiers.length){ box.innerHTML = emptyLine('', 'Продаж за период нет'); return; }
   box.innerHTML = tiers.map(([pct,t])=> `
     <div class="row-item">
-      <div class="rmain"><div class="rname">${escapeHtml(tierRangeLabel(pct))} — ${pct}%</div><div class="rmeta">${t.count} прод. на ${rub(t.sum)} ₽</div></div>
+      <div class="rmain"><div class="rname">${escapeHtml(tierRangeLabel(pct))} — ${escapeHtml(pct)}%</div><div class="rmeta">${t.count} прод. на ${rub(t.sum)} ₽</div></div>
       <div class="rside"><span class="rval">${rub(t.commission)} ₽</span></div>
     </div>`).join('') + '<div class="t-caption" style="margin-top:8px;color:var(--text-tertiary);">Сколько начислено с продаж в каждой ценовой вилке.</div>';
 }
@@ -237,7 +237,7 @@ async function renderBalanceLists(range){
       : `<button class="icon-btn" onclick="deleteOrder('${escapeAttr(o.uid)}')" aria-label="Убрать начисление"><svg class="icon"><use href="#i-trash"/></svg></button>`;
     return `<div class="row-item">
       ${chk}
-      <div class="rmain"><div class="rname">${escapeHtml(o.note || 'Продажа')}</div><div class="rmeta">${meta}</div></div>
+      <div class="rmain"><div class="rname">${escapeHtml(o.note || 'Продажа')}</div><div class="rmeta">${escapeHtml(meta)}</div></div>
       <div class="rside"><span class="rval ${checked ? '' : 'pos'}">${rub(o.commission)} ₽</span>${delBtn}</div>
     </div>`;
   };
