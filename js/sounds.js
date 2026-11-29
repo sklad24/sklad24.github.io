@@ -74,7 +74,9 @@ function warmCustomSounds(){
 function refreshCustomSounds(){
   Object.keys(soundObjectUrls).forEach(k=>{ try{ URL.revokeObjectURL(soundObjectUrls[k].url); }catch(e){} delete soundObjectUrls[k]; });
   Object.keys(soundPlayers).forEach(k=> delete soundPlayers[k]);
+  Object.keys(soundBuffers).forEach(k=> delete soundBuffers[k]);
   customSoundsPrimed = false;
+  warmSoundBuffers();
   warmCustomSounds();
 }
 
@@ -112,8 +114,43 @@ function primeCustomSounds(){
   });
 }
 
+/* Свои звуки играют через Web Audio: после одного касания iOS разрешает
+   запускать их из кода сколько угодно раз. <audio> — запасной способ. */
+const soundBuffers = {};
+function warmSoundBuffers(){
+  if(!audioCtx) return;
+  SOUND_KINDS.forEach(({key})=>{
+    const rec = settings.sounds && settings.sounds[key];
+    if(!rec || !rec.data){ delete soundBuffers[key]; return; }
+    if(soundBuffers[key] && soundBuffers[key].from === rec.data) return;
+    const slot = soundBuffers[key] = {from: rec.data, buf: null};
+    try{
+      const m = /^data:[^,]*;base64,([\s\S]*)$/.exec(rec.data);
+      if(!m) return;
+      const bin = atob(m[1]), arr = new Uint8Array(bin.length);
+      for(let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const p = audioCtx.decodeAudioData(arr.buffer, b=>{ slot.buf = b; }, ()=>{});
+      if(p && p.catch) p.catch(()=>{});
+    }catch(e){}
+  });
+}
+function playBuffer(key){
+  const slot = soundBuffers[key], rec = settings.sounds && settings.sounds[key];
+  if(!slot || !slot.buf || !rec || slot.from !== rec.data) return false;
+  window.__sounds = (window.__sounds || 0) + 1;
+  withAudio(()=>{
+    const src = audioCtx.createBufferSource();
+    src.buffer = slot.buf; src.connect(audioCtx.destination); src.start();
+    window.__soundsStarted = (window.__soundsStarted || 0) + 1;
+  }, ()=> playPool(key));
+  return true;
+}
 /* Возвращает false, если своего звука нет — тогда играет встроенный. */
 function playCustomSound(key){
+  if(!ensureSoundEntry(key)) return false;
+  return playBuffer(key) || playPool(key);
+}
+function playPool(key){
   const entry = ensureSoundEntry(key);
   if(!entry) return false;
   // свободный элемент, если есть; иначе — по кругу (перезапуск звучащего)
