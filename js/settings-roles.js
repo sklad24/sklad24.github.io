@@ -94,6 +94,7 @@ async function applyRoleUI(){
   // служебные кнопки — только хозяину сервиса (и только в своём складе)
   const admin = !emp && window.Sync && Sync.isAdmin ? await Sync.isAdmin() : false;
   document.body.classList.toggle('is-admin', admin);
+  if(!admin && document.getElementById('sec-admin').classList.contains('active')) showSection('panel', null);
 
   // партнёру — только системная клавиатура телефона
   try{ refreshSoftKeyboardMode(); }catch(e){}
@@ -205,7 +206,7 @@ async function masterPublishFromSettings(){
 }
 function requestImport(){
   if(!isMasterDevice()){
-    toast('Импорт только на главном устройстве. Отметьте галочку «Главное устройство» ниже');
+    toast('Импорт только на главном устройстве. Отметьте галочку «Главное устройство» в «Панели управления»');
     return;
   }
   document.getElementById('importFile').click();
@@ -344,20 +345,11 @@ function closeWarehousePicker(){
   document.getElementById('warehouseSheetBg').classList.remove('show');
   document.getElementById('warehouseSheet').classList.remove('show');
 }
-/* Значок настроек открывает шторку с разделами, как «⋯» на складе. */
-function openSettingsSheet(){
-  closeChromeMenu();
-  document.getElementById('settingsSheetBg').classList.add('show');
-  document.getElementById('settingsSheet').classList.add('show');
-}
-function closeSettingsSheet(){
-  document.getElementById('settingsSheetBg').classList.remove('show');
-  document.getElementById('settingsSheet').classList.remove('show');
-}
 /* Раздел выбран: шторка закрывается, открываются настройки на этом разделе.
    Если у этого входа раздела нет (например, «Партнёры» у партнёра), refreshSettingsSeg покажет первый доступный. */
+function openAdminPanel(){ closeProfileSheet(); showSection('admin', null); }
 function openSettingsAt(g){
-  closeSettingsSheet();
+  closeProfileSheet();
   window.__setGroup = g;
   showSection('settings', null);
 }
@@ -375,7 +367,7 @@ function refreshSettingsSeg(){
   const have = {};
   document.querySelectorAll('#sec-settings .card[data-group]').forEach(c=>{ if(!c.hidden && getComputedStyle(c).display !== 'none') have[c.dataset.group] = true; });
   document.querySelectorAll('#setSeg button').forEach(b=> b.hidden = !have[b.dataset.g]);
-  if(!have[window.__setGroup]){ const first = ['account','store','partners','backup'].find(g=> have[g]); if(first) setSettingsGroup(first); }
+  if(!have[window.__setGroup]){ const first = ['account','store','partners'].find(g=> have[g]); if(first) setSettingsGroup(first); }
   else setSettingsGroup(window.__setGroup);
 }
 
