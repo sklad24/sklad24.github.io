@@ -1309,3 +1309,14 @@ html[data-theme="dark"] #sec-settings .card{border-color:rgba(255,255,255,.09);}
   #histPeriodSeg .period-cal,#finPeriodSeg .period-cal{flex:0 0 34px;padding:0;}
 }
 @media (max-width:350px){ .period-seg button,.type-seg button,.card .period-seg button{padding:0 2px;font-size:12px;letter-spacing:-.03em;} .period-seg,.type-seg{padding:3px;} }
+
+/* Мультизаказ: штуки и скидка */
+.mo-fields{display:flex;gap:8px;flex:none;}
+.mo-fields label{display:flex;flex-direction:column;gap:3px;width:72px;}
+.mo-fields span{font-size:12px;color:var(--text-secondary);}
+.mo-fields input{width:100%;padding:8px 6px;text-align:center;}
+.mo-all{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--accent-soft);font-weight:600;}
+.mo-all span{display:flex;align-items:center;gap:8px;}
+.mo-all .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;color:var(--accent-strong);}
+.mo-all input{width:84px;text-align:center;}
+#multiOrderList .row-item{align-items:center;}
