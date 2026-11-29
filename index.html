@@ -11,10 +11,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="ИзиСклад">
 <script>/* тема до первой отрисовки, чтобы экран не мигал */try{var skT=localStorage.getItem('sklad-theme');document.documentElement.dataset.theme=skT==='dark'||(skT==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}catch(e){document.documentElement.dataset.theme='light';}</script>
+<link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="css/app.css?v=137">
+<link rel="stylesheet" href="css/app.css?v=138">
 </head>
 <body>
 
@@ -921,6 +922,7 @@
     <h3>Мультизаказ</h3>
     <p class="t-small" style="margin:0 0 var(--sp-3);">Товары пройдут одним заказом. Процент партнёрам считается по сумме всего заказа, а не по каждому товару отдельно.</p>
     <div id="multiOrderList"></div>
+    <label class="mo-all"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>Скидка на весь заказ, %</span><input type="number" inputmode="decimal" min="0" max="99" placeholder="0" id="moDiscAll" oninput="updateMultiOrderTotal()"></label>
     <div class="t-caption" id="multiOrderTotal" style="margin:var(--sp-3) 0;color:var(--text-secondary);"></div>
     <div class="btn-row">
       <button class="btn ghost" onclick="closeMultiOrder()">Отмена</button>
@@ -1020,7 +1022,9 @@
       <button onclick="padKey('qrQtyInput','0')">0</button>
       <button class="aux" onclick="padKey('qrQtyInput','back')" aria-label="Стереть">⌫</button>
     </div>
-    <div class="field"><label>Дата, если задним числом</label><input type="date" id="qrDate"></div>
+    <div class="field-row"><div class="field"><label>Скидка, %</label><input type="number" inputmode="decimal" min="0" max="99" placeholder="0" id="qrDisc" oninput="updateQuickRashodSum()"></div>
+      <div class="field"><label>Дата, если не сегодня</label><input type="date" id="qrDate"></div></div>
+    <div class="t-caption" id="qrDiscSum" style="color:var(--text-secondary);"></div>
     <label class="single-order full-only">
       <input type="checkbox" id="qrSingleOrder">
       <span><b>Единый заказ</b><small>один покупатель — % партнёрам по общей сумме</small></span>
@@ -1110,22 +1114,22 @@
 <script src="vendor/zxing.min.js"></script>
 <script src="vendor/qrcode.min.js"></script>
 <script src="vendor/supabase.min.js"></script>
-<script src="sync-config.js?v=137"></script>
-<script src="js/db.js?v=137"></script>
-<script src="js/sync-ui.js?v=137"></script>
-<script src="js/input.js?v=137"></script>
-<script src="js/returns-scan.js?v=137"></script>
-<script src="js/sounds.js?v=137"></script>
-<script src="js/stock-history.js?v=137"></script>
-<script src="js/xlsx-writer.js?v=137"></script>
-<script src="js/finance.js?v=137"></script>
-<script src="js/balance.js?v=137"></script>
-<script src="js/admin.js?v=137"></script>
-<script src="js/analytics.js?v=137"></script>
-<script src="js/settings-roles.js?v=137"></script>
-<script src="js/profile-sheet.js?v=137"></script>
-<script src="js/backup-labels.js?v=137"></script>
+<script src="sync-config.js?v=138"></script>
+<script src="js/db.js?v=138"></script>
+<script src="js/sync-ui.js?v=138"></script>
+<script src="js/input.js?v=138"></script>
+<script src="js/returns-scan.js?v=138"></script>
+<script src="js/sounds.js?v=138"></script>
+<script src="js/stock-history.js?v=138"></script>
+<script src="js/xlsx-writer.js?v=138"></script>
+<script src="js/finance.js?v=138"></script>
+<script src="js/balance.js?v=138"></script>
+<script src="js/admin.js?v=138"></script>
+<script src="js/analytics.js?v=138"></script>
+<script src="js/settings-roles.js?v=138"></script>
+<script src="js/profile-sheet.js?v=138"></script>
+<script src="js/backup-labels.js?v=138"></script>
 <!-- после основного кода: синхронизация опирается на его функции -->
-<script src="sync.js?v=137"></script>
+<script src="sync.js?v=138"></script>
 </body>
 </html>
