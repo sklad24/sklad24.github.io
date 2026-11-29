@@ -70,13 +70,26 @@
     return client;
   }
 
+  let userCheckFailed = false;   // последняя проверка входа не дошла до сервера
   async function currentUser(){
     if(!init()) return null;
     try{
-      const {data} = await client.auth.getUser();
+      const {data, error} = await client.auth.getUser();
+      userCheckFailed = !!(error && (error.name === 'AuthRetryableFetchError' || !error.status || error.status >= 500) && error.name !== 'AuthSessionMissingError');
       return data ? data.user : null;
-    }catch(e){ return null; }
+    }catch(e){ userCheckFailed = true; return null; }
   }
+  /* Вход на устройстве сохранён, но проверить его нельзя: нет связи. */
+  function hasOfflineSession(){
+    if(navigator.onLine && !userCheckFailed) return false;
+    try{ return !!JSON.parse(localStorage.getItem(slotKey('sklad-auth')) || 'null'); }catch(e){ return false; }
+  }
+  async function adminCall(fn, args){
+    if(!ready()) return {ok:false, error:'нет связи'};
+    const {data, error} = await client.rpc(fn, args || {});
+    return error ? {ok:false, error: error.message} : {ok:true, data};
+  }
+  function adminPanel(){ return !!CFG.adminPanel; }
 
   /* Локальная база устройства закреплена за одним аккаунтом. Вошёл другой
      человек — стираем данные прежнего (см. wipeAccountData в db.js).
@@ -114,11 +127,19 @@
       return {ok:true, created, switched};
     };
     const register = async ()=>{
+      if(CFG.emailCodes && !isRealEmail(email)) return {ok:false, error:'Введите e-mail, например ivan@mail.ru: на него придёт код'};
       const signUp = await client.auth.signUp({email, password});
       if(signUp.error){
         const m = String(signUp.error.message || '');
+        if(CFG.emailCodes) return {ok:false, error: authErrorText(signUp.error)};
         if(/already registered|already exists/i.test(m)) return {ok:false, error:'Такой логин уже занят. Если он ваш — вернитесь ко входу.'};
         return {ok:false, error: m};
+      }
+      if(CFG.emailCodes && signUp.data && !signUp.data.session){
+        // занятую почту сервер не выдаёт ошибкой: отдаёт пользователя без привязок
+        const ids = signUp.data.user && signUp.data.user.identities;
+        if(Array.isArray(ids) && !ids.length) return {ok:false, taken:true, error:'Такая почта уже зарегистрирована. Если она ваша — войдите или восстановите пароль.'};
+        return {ok:false, needCode:true, email};
       }
       if(!signUp.data || !signUp.data.session){
         return {ok:false, error:'В Supabase включено подтверждение почты — выключите Authentication → Providers → Email → Confirm email'};
@@ -131,15 +152,67 @@
     const res = await client.auth.signInWithPassword({email, password});
     if(!res.error) return done(false);
     const msg = String(res.error.message || '');
+    if(CFG.emailCodes && /not confirmed/i.test(msg)){
+      const r = await resendCode('signup', email);
+      return {ok:false, needCode:true, email, error: r.ok ? '' : r.error};
+    }
     if(/invalid login credentials/i.test(msg)){
       if(mode === 'auto'){
         const r = await register();
+        if(r.taken) return {ok:false, error:'Неверный пароль для этого логина'};
         if(!r.ok && /уже занят/.test(r.error)) return {ok:false, error:'Неверный пароль для этого логина'};
         return r;
       }
       return {ok:false, error:'Неверный логин или пароль. Впервые здесь — нажмите «Создать новый склад».'};
     }
-    return {ok:false, error: msg};
+    return {ok:false, error: CFG.emailCodes ? authErrorText(res.error) : msg};
+  }
+
+  /* ---- Коды на почту (включаются CFG.emailCodes) ---- */
+  function emailCodes(){ return !!CFG.emailCodes; }
+  function isRealEmail(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && !/@sklad\.app$/.test(e); }
+  function authErrorText(error){
+    const code = String(error && error.code || ''), m = String(error && error.message || '');
+    if(code === 'otp_expired' || /expired or is invalid|otp.*(expired|invalid)/i.test(m)) return 'Код неверный или устарел. Проверьте цифры или запросите новый.';
+    if(code === 'over_email_send_rate_limit' || /after \d+ seconds|email rate limit/i.test(m)) return 'Письмо уже отправлено. Новый код можно запросить через минуту.';
+    if(error && error.status === 429 || /rate limit/i.test(m)) return 'Слишком много попыток. Подождите несколько минут.';
+    if(code === 'same_password' || /different from the old/i.test(m)) return 'Это ваш прежний пароль. Придумайте другой.';
+    if(code === 'weak_password' || /at least [0-9]+ characters|weak/i.test(m)) return 'Пароль слишком простой. Придумайте длиннее.';
+    if(code === 'signup_disabled' || /signups not allowed/i.test(m)) return 'Регистрация пока закрыта.';
+    if(/already registered/i.test(m)) return 'Такая почта уже зарегистрирована. Если она ваша — войдите или восстановите пароль.';
+    if(code === 'email_address_invalid' || /invalid.*email|email.*invalid/i.test(m)) return 'Проверьте e-mail: похоже, в нём ошибка.';
+    if(/fetch|network/i.test(m)) return 'Нет связи с сервером. Проверьте интернет.';
+    return 'Не получилось. Попробуйте ещё раз.';
+  }
+  /* kind: 'signup' — подтверждение регистрации, 'recovery' — забытый пароль */
+  async function resendCode(kind, login){
+    if(!init()) return {ok:false, error:'Синхронизация не настроена'};
+    const email = loginToEmail(login);
+    if(!isRealEmail(email)) return {ok:false, error:'Введите e-mail, на который зарегистрирован склад.'};
+    const r = kind === 'recovery' ? await client.auth.resetPasswordForEmail(email)
+                                  : await client.auth.resend({type:'signup', email});
+    return r.error ? {ok:false, error: authErrorText(r.error)} : {ok:true, email};
+  }
+  /* Проверка кода. После неё человек вошёл. Для забытого пароля следом
+     ставится новый; если пароль не подошёл, код второй раз не спрашиваем. */
+  async function confirmCode(kind, login, token, newPassword, verified){
+    if(!init()) return {ok:false, error:'Синхронизация не настроена'};
+    const email = loginToEmail(login);
+    if(!verified){
+      const v = await client.auth.verifyOtp({email, token, type: kind === 'recovery' ? 'recovery' : 'email'});
+      if(v.error) return {ok:false, error: authErrorText(v.error)};
+    }
+    if(kind === 'recovery'){
+      const u = await client.auth.updateUser({password: newPassword});
+      if(u.error) return {ok:false, verified:true, error: authErrorText(u.error)};
+      try{ await client.auth.signOut({scope:'others'}); }catch(e){}   // старые входы завершаем
+    }
+    const prevLogin = lastLogin();
+    rememberLogin(login);
+    const user = await currentUser();
+    const switched = user ? await claimDevice(user, prevLogin) : false;
+    commitPendingSlot(login);
+    return {ok:true, created: kind === 'signup', switched};
   }
 
   async function signOut(){
@@ -1149,6 +1222,7 @@
     startRealtime, stopRealtime, onStatus, ready, lastLogin,
     isConfigured: ()=> Boolean(CFG.url && CFG.key),
     // роли и кабинет сотрудника
+    emailCodes, resendCode, confirmCode, hasOfflineSession, adminCall, adminPanel,
     resolveMembership, role, memberName, myMemberId, workspaceOwnerId,
     joinWorkspace, listMembers, removeMember, workspaces, activeWorkspace, switchWorkspace, isAdmin, adminListAccounts, adminSetPassword,
     ensureInviteCode, rotateInviteCode, inviteCode: currentInviteCode,
